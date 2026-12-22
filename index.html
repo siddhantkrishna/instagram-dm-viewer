@@ -19,19 +19,58 @@ body[data-theme="light"]{color-scheme:light;--bg:#fff;--side:#fff;--panel:#fff;-
 .chat-footer{border-top:1px solid var(--border);padding:10px 18px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0}.footer-note{font-size:10px;color:var(--subtle);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.scroll-controls{display:flex;gap:7px}.scroll-controls button{background:var(--input);color:var(--muted);border:1px solid var(--border);border-radius:7px;padding:7px 10px;font-size:11px}.drop-overlay{position:fixed;inset:12px;z-index:100;display:none;align-items:center;justify-content:center;border:2px dashed var(--accent);border-radius:20px;background:rgba(0,0,0,.84);color:white;pointer-events:none;font-size:20px;font-weight:700}.drop-overlay.visible{display:flex}.toast{position:fixed;bottom:25px;left:50%;transform:translate(-50%,15px);background:#222;color:#fff;padding:11px 17px;border-radius:9px;font-size:12px;opacity:0;pointer-events:none;transition:.2s;z-index:200}.toast.visible{opacity:1;transform:translate(-50%,0)}
 @media(max-width:760px){.sidebar{width:285px;min-width:245px}.chat-header{padding:11px 12px}.header-controls{gap:5px}.control-label,.header-message-count{display:none}.me-control select{max-width:110px}.messages{padding:18px 12px}.message-bubble{max-width:86%}}
 @media(max-width:540px){.sidebar{width:100%;max-width:none;min-width:0}.main{display:none}body.mobile-chat-open .sidebar{display:none}body.mobile-chat-open .main{display:flex}.chat-person{min-width:0}.chat-person-name{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chat-header-top{flex-wrap:wrap}.header-controls{margin-left:auto}.message-search{min-width:100%;order:-1}}
+
+.nav-rail{width:72px;min-width:72px;display:flex;flex-direction:column;align-items:center;gap:9px;padding:20px 0 16px;border-right:1px solid var(--border);background:var(--bg);flex-shrink:0}
+.nav-logo{width:42px;height:42px;display:grid;place-items:center;margin-bottom:28px;border-radius:12px;background:linear-gradient(135deg,#833ab4,#fd1d1d,#fcb045);color:#fff;font-size:23px}
+.nav-glyph{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;color:var(--text);font-size:23px;line-height:1;position:relative}
+.nav-glyph.active{background:var(--hover);font-weight:700}.nav-glyph.active:after{content:"";position:absolute;left:-14px;top:11px;bottom:11px;width:3px;border-radius:0 4px 4px 0;background:var(--text)}
+.sidebar{width:398px;min-width:340px;max-width:430px}.sidebar-top{padding:28px 20px 15px}.brand{font-size:23px;letter-spacing:-.8px}
+.inbox-heading{align-items:center}.favorites-filter{border:0;background:transparent;color:var(--muted);font-size:11px;padding:5px 7px;border-radius:6px}.favorites-filter.active,.favorites-filter:hover{background:var(--hover);color:var(--text)}
+.chat-item{position:relative;padding:12px 10px;min-height:72px}.chat-item .avatar{width:56px;height:56px;border:1px solid var(--border);padding:2px;background:linear-gradient(135deg,#ff7a18,#af20a9,#405de6)}.chat-item.active .avatar{box-shadow:0 0 0 1px var(--text)}
+.chat-name{font-size:14px;font-weight:500;color:var(--text)}.chat-preview{font-size:12px;margin-top:6px;max-width:255px}.chat-message-count{font-size:11px}
+.favorite-toggle{border:0;background:transparent;color:var(--subtle);font-size:17px;padding:5px 7px;border-radius:7px;align-self:center}.favorite-toggle:hover,.favorite-toggle.is-favorite{color:#f5c542}
+.chat-view{background:var(--bg)}.chat-header{height:74px;min-height:74px;padding:12px 22px;display:flex;flex-direction:column;justify-content:center}
+.chat-header-top{min-height:48px}.chat-person .avatar{width:44px;height:44px;border:1px solid var(--border);padding:2px}.chat-person-name{font-size:15px;font-weight:600}
+.header-controls{gap:6px}.small-button{font-size:12px;border-radius:8px;padding:8px 11px}.header-action{border:0;background:transparent;color:var(--text);font-size:20px;border-radius:8px;width:36px;height:36px}.header-action:hover{background:var(--hover)}
+.chat-header-bottom{margin-top:8px}.messages{padding:25px max(28px,calc((100% - 790px)/2)) 20px;scrollbar-gutter:stable}
+.date-divider{margin:25px 0 22px}.date-divider span{background:transparent;color:var(--muted);font-size:11px;padding:4px 10px}
+.message-row{position:relative;margin-top:13px}.message-row.group-continuation{margin-top:3px}.message-meta{font-size:11px;margin-left:36px;margin-bottom:6px}
+.message-bubble{max-width:min(68%,520px);padding:11px 15px;border-radius:22px;font-size:14px;line-height:1.42;letter-spacing:.01px;cursor:default}
+.is-them .message-bubble{margin-left:30px;background:#262626;color:#f5f5f5}body[data-theme="light"] .is-them .message-bubble{background:#efefef;color:#161616}
+.is-me .message-bubble{background:linear-gradient(115deg,#405de6 0%,#5851db 38%,#833ab4 100%);color:#fff}
+.group-continuation.is-them .message-bubble{border-top-left-radius:7px}.group-continuation:not(.group-end).is-them .message-bubble{border-bottom-left-radius:7px}.group-continuation.is-me .message-bubble{border-top-right-radius:7px}.group-continuation:not(.group-end).is-me .message-bubble{border-bottom-right-radius:7px}
+.message-row.is-them.group-end:not(.is-system):before{content:attr(data-initials);position:absolute;left:0;bottom:1px;width:23px;height:23px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#833ab4,#405de6);color:#fff;font-size:8px;font-weight:700}
+.message-time{font-size:10px;margin:5px 10px 0}.message-bubble:hover{filter:brightness(1.04)}
+.message-composer{display:flex;align-items:center;gap:12px;margin:5px 22px 10px;padding:11px 15px;min-height:48px;border:1px solid var(--border);border-radius:24px;color:var(--muted)}
+.composer-symbol{font-size:20px;line-height:1;color:var(--text);opacity:.8}.composer-input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--muted);font-size:13px}.composer-input::placeholder{color:var(--muted)}
+.chat-footer{padding:5px 22px 10px;border-top:0}.footer-note{max-width:70%;font-size:10px}.scroll-controls button{padding:6px 9px}
+.details-modal{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.62);display:none;align-items:center;justify-content:center;padding:20px}.details-modal.open{display:flex}
+.details-card{width:min(440px,100%);background:var(--side);border:1px solid var(--border);border-radius:16px;padding:22px;box-shadow:0 18px 70px rgba(0,0,0,.4)}
+.details-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.details-head h2{margin:0;font-size:17px;font-weight:650}.details-close{border:0;background:transparent;color:var(--text);font-size:22px}
+.details-profile{display:flex;flex-direction:column;align-items:center;padding:5px 0 20px;border-bottom:1px solid var(--border)}.details-profile .avatar{width:64px;height:64px;margin-bottom:10px}.details-profile strong{font-size:15px}.details-profile span{font-size:11px;color:var(--muted);margin-top:5px}
+.details-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}.details-item{padding:12px;background:var(--input);border-radius:9px;min-width:0}.details-item small{display:block;color:var(--muted);font-size:10px;margin-bottom:6px}.details-item strong{font-size:12px;overflow-wrap:anywhere}.details-participants{font-size:12px;color:var(--muted);line-height:1.7;margin-top:16px}.toast{z-index:500}
+@media(max-width:900px){.nav-rail{width:60px;min-width:60px}.sidebar{width:340px;min-width:300px}.messages{padding-left:22px;padding-right:22px}}
+@media(max-width:650px){.nav-rail{display:none}.sidebar{width:100%;min-width:0;max-width:none}.chat-header{height:auto;min-height:74px}.messages{padding:18px 14px}.message-bubble{max-width:84%}.message-composer{margin:5px 10px 8px}.chat-footer{padding:4px 12px 9px}}
+
 </style>
 </head>
 <body data-theme="dark">
 <div id="app">
+<nav class="nav-rail" aria-label="Application navigation">
+ <div class="nav-logo" title="Instagram DM Viewer">◎</div>
+ <div class="nav-glyph" title="Home" aria-hidden="true">⌂</div><div class="nav-glyph" title="Search" aria-hidden="true">⌕</div>
+ <div class="nav-glyph" title="Explore" aria-hidden="true">◇</div><div class="nav-glyph" title="Reels" aria-hidden="true">▻</div>
+ <div class="nav-glyph active" title="Messages" aria-label="Messages">➤</div><div class="nav-glyph" title="Notifications" aria-hidden="true">♡</div><div class="nav-glyph" title="Create" aria-hidden="true">＋</div>
+</nav>
 <aside class="sidebar">
  <div class="sidebar-top">
-  <div class="sidebar-heading"><div class="brand">Instagram DMs<small>Private · Offline · Browser-based</small></div><button class="icon-button" id="themeButton" title="Toggle light/dark mode">☼</button></div>
+  <div class="sidebar-heading"><div class="brand">Messages<small>Instagram DM archive</small></div><button class="icon-button" id="themeButton" title="Toggle light/dark mode">☼</button></div>
   <div class="sidebar-actions"><label class="upload-button" for="fileInput">+ Upload chats</label><label class="upload-button folder-button" for="folderInput">Folder</label></div>
   <input class="hidden-input" type="file" id="fileInput" accept=".txt,text/plain" multiple>
   <input class="hidden-input" type="file" id="folderInput" accept=".txt,text/plain" multiple webkitdirectory directory>
   <div class="sidebar-search"><span>⌕</span><input type="search" id="chatSearch" placeholder="Search chats..." autocomplete="off"></div>
  </div>
- <div class="inbox-heading"><span>All conversations</span><span id="sidebarCount" class="chat-count">0 chats</span></div>
+ <div class="inbox-heading"><span>All conversations</span><button class="favorites-filter" id="favoritesFilter" type="button">☆ Starred</button><span id="sidebarCount" class="chat-count">0 chats</span></div>
  <div class="chat-list" id="chatList"><div class="empty-list">No chats loaded yet.<br>Upload TXT files or drop them here.</div></div>
  <div class="sidebar-bottom">Files are processed locally in your browser. Nothing is uploaded to a server.</div>
 </aside>
@@ -41,21 +80,27 @@ body[data-theme="light"]{color-scheme:light;--bg:#fff;--side:#fff;--panel:#fff;-
   <header class="chat-header">
    <div class="chat-header-top">
     <div class="chat-person"><div class="avatar" id="headerAvatar">?</div><div><div class="chat-person-name" id="headerName">Conversation</div><div class="chat-person-subtitle" id="headerSubtitle">Instagram conversation</div></div></div>
-    <div class="header-controls"><div class="me-control"><span class="control-label">Me:</span><select id="meSelector" title="Choose which participant is you"></select></div><button class="small-button" id="swapButton">Swap sides</button><button class="icon-button" id="backButton" title="Back to conversations">←</button></div>
+    <div class="header-controls"><button class="header-action" id="detailsButton" title="Conversation details" aria-label="Conversation details">ⓘ</button><button class="header-action" id="exportButton" title="Export this conversation" aria-label="Export this conversation">⇩</button><div class="me-control"><span class="control-label">Me:</span><select id="meSelector" title="Choose which participant is you"></select></div><button class="small-button" id="swapButton">Swap sides</button><button class="icon-button" id="backButton" title="Back to conversations">←</button></div>
    </div>
    <div class="chat-header-bottom"><div class="message-search"><input type="search" id="messageSearch" placeholder="Search messages in this chat..." autocomplete="off"></div><span class="search-results" id="searchResults">0 / 0</span><div class="search-nav"><button id="previousMatch" title="Previous match">↑</button><button id="nextMatch" title="Next match">↓</button></div><span class="header-message-count" id="messageCount">0 messages</span></div>
   </header>
   <div class="messages" id="messagesContainer"></div>
+  <div class="message-composer" aria-label="Read-only conversation composer">
+   <span class="composer-symbol" aria-hidden="true">＋</span><input class="composer-input" type="text" readonly placeholder="This is an exported conversation — replies are disabled"><span class="composer-symbol" aria-hidden="true">☺</span><span class="composer-symbol" aria-hidden="true">♡</span>
+  </div>
   <footer class="chat-footer"><span class="footer-note" id="footerNote">Conversation loaded locally</span><div class="scroll-controls"><button id="jumpTop">↑ Top</button><button id="jumpBottom">↓ Bottom</button></div></footer>
  </section>
 </main>
 </div>
+<div class="details-modal" id="detailsModal" role="dialog" aria-modal="true" aria-labelledby="detailsTitle">
+ <div class="details-card"><div class="details-head"><h2 id="detailsTitle">Conversation details</h2><button class="details-close" id="closeDetails" aria-label="Close">×</button></div><div id="detailsBody"></div></div>
+</div>
 <div class="drop-overlay" id="dropOverlay">Drop Instagram TXT files here</div><div class="toast" id="toast"></div>
 <script>
 "use strict";
-const state={chats:[],currentChatId:null,meSender:null,matches:[],matchIndex:-1,nextId:0,loaded:new Set(),toastTimer:null};
+const state={chats:[],currentChatId:null,meSender:null,matches:[],matchIndex:-1,nextId:0,loaded:new Set(),favorites:new Set(),showFavorites:false,toastTimer:null};
 const $=s=>document.querySelector(s);
-const el={file:$("#fileInput"),folder:$("#folderInput"),list:$("#chatList"),chatSearch:$("#chatSearch"),sidebarCount:$("#sidebarCount"),theme:$("#themeButton"),empty:$("#emptyState"),view:$("#chatView"),avatar:$("#headerAvatar"),name:$("#headerName"),subtitle:$("#headerSubtitle"),me:$("#meSelector"),swap:$("#swapButton"),back:$("#backButton"),search:$("#messageSearch"),results:$("#searchResults"),prev:$("#previousMatch"),next:$("#nextMatch"),count:$("#messageCount"),messages:$("#messagesContainer"),footer:$("#footerNote"),top:$("#jumpTop"),bottom:$("#jumpBottom"),drop:$("#dropOverlay"),toast:$("#toast")};
+const el={file:$("#fileInput"),folder:$("#folderInput"),list:$("#chatList"),chatSearch:$("#chatSearch"),sidebarCount:$("#sidebarCount"),theme:$("#themeButton"),empty:$("#emptyState"),view:$("#chatView"),avatar:$("#headerAvatar"),name:$("#headerName"),subtitle:$("#headerSubtitle"),me:$("#meSelector"),swap:$("#swapButton"),back:$("#backButton"),search:$("#messageSearch"),results:$("#searchResults"),prev:$("#previousMatch"),next:$("#nextMatch"),count:$("#messageCount"),messages:$("#messagesContainer"),footer:$("#footerNote"),top:$("#jumpTop"),bottom:$("#jumpBottom"),drop:$("#dropOverlay"),toast:$("#toast"),favorites:$("#favoritesFilter"),details:$("#detailsButton"),export:$("#exportButton"),modal:$("#detailsModal"),detailsBody:$("#detailsBody"),closeDetails:$("#closeDetails")};
 function toast(text){el.toast.textContent=text;el.toast.classList.add("visible");clearTimeout(state.toastTimer);state.toastTimer=setTimeout(()=>el.toast.classList.remove("visible"),2800)}
 function cleanName(name){return name.split(/[\\/]/).pop().replace(/\.txt$/i,"").replace(/_[0-9]{8,}$/,"")||"Unknown conversation"}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c]))}
@@ -67,25 +112,42 @@ function formatDate(d){return d.toLocaleDateString(undefined,{month:"short",day:
 function formatTime(d){return d.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})}
 function current(){return state.chats.find(c=>c.id===state.currentChatId)||null}
 function parseDate(raw){
- if(!raw)return null;let s=String(raw).trim().replace(/^\[|\]$/g,"").replace(/\s+at\s+/i," ");
- let d=new Date(s);if(!isNaN(d))return d;
- const m=s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})(?:,?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?)?$/i);
- if(m){let a=+m[1],b=+m[2],y=+m[3];if(y<100)y+=y<70?2000:1900;let day,month;if(a>12){day=a;month=b}else if(b>12){month=a;day=b}else{day=a;month=b}let h=+(m[4]||0);if((m[7]||"").toUpperCase()==="PM"&&h<12)h+=12;if((m[7]||"").toUpperCase()==="AM"&&h===12)h=0;d=new Date(y,month-1,day,h,+(m[5]||0),+(m[6]||0));if(!isNaN(d))return d}
- const iso=s.match(/^(\d{4}-\d{1,2}-\d{1,2})\s+(\d{1,2}:\d{2}(?::\d{2})?)$/);if(iso){d=new Date(iso[1]+"T"+iso[2]);if(!isNaN(d))return d}
- return null;
+ if(!raw)return null;
+ const s=String(raw).trim().replace(/^\[|\]$/g,"").replace(/\s+at\s+/i," ");
+ // Instagram TXT exports commonly use YYYY-MM-DD HH:mm:ss UTC+05:30.
+ const iso=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2})(?:[.,](\d{1,3}))?)?(?:\s*(?:UTC|GMT)?\s*(Z|[+-]\d{2}:?\d{2}))?$/i);
+ if(iso){
+  const yyyy=iso[1],mm=String(iso[2]).padStart(2,"0"),dd=String(iso[3]).padStart(2,"0");
+  const hh=String(iso[4]).padStart(2,"0"),mi=iso[5],ss=String(iso[6]||"00").padStart(2,"0"),ms=String(iso[7]||"0").padEnd(3,"0").slice(0,3),zone=iso[8];
+  if(zone){const normalized=zone.toUpperCase()==="Z"?"Z":zone.replace(/^([+-]\d{2})(\d{2})$/,"$1:$2");const parsed=new Date(yyyy+"-"+mm+"-"+dd+"T"+hh+":"+mi+":"+ss+"."+ms+normalized);if(!isNaN(parsed))return parsed}
+  else{const parsed=new Date(+yyyy,+mm-1,+dd,+hh,+mi,+ss,+ms);if(!isNaN(parsed))return parsed}
+ }
+ const numeric=s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})(?:,?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?)?$/i);
+ if(numeric){
+  const a=+numeric[1],b=+numeric[2];let year=+numeric[3];if(year<100)year+=year<70?2000:1900;
+  let day,month;if(a>12){day=a;month=b}else if(b>12){month=a;day=b}else{day=a;month=b}
+  let hour=+(numeric[4]||0);const ampm=(numeric[7]||"").toUpperCase();if(ampm==="PM"&&hour<12)hour+=12;if(ampm==="AM"&&hour===12)hour=0;
+  const parsed=new Date(year,month-1,day,hour,+(numeric[5]||0),+(numeric[6]||0));if(!isNaN(parsed))return parsed;
+ }
+ const fallback=new Date(s);return isNaN(fallback)?null:fallback;
 }
 function detect(line){
- const tests=[
- /^\s*\[([^\]]+)\]\s*(?:[-–—|]\s*)?([^:]{1,120}):\s?(.*)$/,
- /^\s*(\d{4}-\d{1,2}-\d{1,2}[T ]\d{1,2}:\d{2}(?::\d{2})?(?:\s?(?:AM|PM))?)\s*(?:[-–—|]\s*)?([^:]{1,120}):\s?(.*)$/i,
- /^\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?)\s*(?:[-–—|]\s*)?([^:]{1,120}):\s?(.*)$/i,
- /^\s*((?:[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}),?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?)\s*(?:[-–—|]\s*)?([^:]{1,120}):\s?(.*)$/i
+ const patterns=[
+  /^\s*(\d{4}-\d{1,2}-\d{1,2}[ T]\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d{1,3})?)?(?:\s*(?:UTC|GMT)?\s*(?:Z|[+-]\d{2}:?\d{2}))?)\s*[-–—]\s*(.+)$/,
+  /^\s*\[([^\]]+)\]\s*(?:[-–—|]\s*)?(.+)$/,
+  /^\s*((?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?)|(?:(?:[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}),?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?))\s*[-–—|]\s*(.+)$/i
  ];
- for(const re of tests){const m=line.match(re);if(m){const d=parseDate(m[1]),sender=m[2].trim();if(d&&sender)return {date:d,sender,text:m[3]||"",system:false}}}
- const pipe=line.match(/^\s*(.+?)\s*\|\s*([^|]{1,120})\s*\|\s*(.*)$/);if(pipe){const d=parseDate(pipe[1]);if(d)return {date:d,sender:pipe[2].trim(),text:pipe[3],system:false}}
- const notice=line.match(/^\s*(.+?)\s*[-–—]\s+(.+)$/);if(notice){const d=parseDate(notice[1]);if(d)return {date:d,sender:"System",text:notice[2],system:true}}
+ for(const pattern of patterns){
+  const match=line.match(pattern);if(!match)continue;const date=parseDate(match[1]);if(!date)continue;
+  const remainder=String(match[2]||"").trim(),senderMessage=remainder.match(/^([^:]{1,160}):\s?(.*)$/);
+  if(senderMessage){const sender=senderMessage[1].trim();if(sender)return {date,sender,text:senderMessage[2]||"",system:false}}
+  return {date,sender:"System",text:remainder,system:true};
+ }
+ const pipe=line.match(/^\s*(.+?)\s*\|\s*([^|]{1,160})\s*\|\s*(.*)$/);
+ if(pipe){const date=parseDate(pipe[1]);if(date)return {date,sender:pipe[2].trim(),text:pipe[3],system:false}}
  return null;
 }
+
 function parseChat(text){
  const messages=[];for(const line of String(text).replace(/\uFEFF/g,"").replace(/\r\n/g,"\n").replace(/\r/g,"\n").split("\n")){
   const m=detect(line);if(m)messages.push(m);else if(messages.length)messages[messages.length-1].text+="\n"+line;else if(line.trim())messages.push({sender:"System",text:line,date:null,system:true});
@@ -105,18 +167,24 @@ async function loadFiles(input){
 }
 function preview(chat){if(!chat.messages.length)return"No messages found";return String(chat.messages[chat.messages.length-1].text||"").replace(/\s+/g," ").trim()||"Media or empty message"}
 function renderSidebar(){
- const q=el.chatSearch.value.trim().toLowerCase(),items=state.chats.filter(c=>c.name.toLowerCase().includes(q)||c.filename.toLowerCase().includes(q));
- el.sidebarCount.textContent=state.chats.length+(state.chats.length===1?" chat":" chats");el.list.innerHTML="";
- if(!items.length){const n=document.createElement("div");n.className="empty-list";n.textContent=state.chats.length?"No conversations match your search.":"No chats loaded yet. Upload TXT files or drop them here.";el.list.append(n);return}
- items.forEach(chat=>{const item=document.createElement("div");item.className="chat-item"+(chat.id===state.currentChatId?" active":"");item.tabIndex=0;item.setAttribute("role","button");
+ const query=el.chatSearch.value.trim().toLowerCase();
+ const chats=state.chats.filter(chat=>(chat.name.toLowerCase().includes(query)||chat.filename.toLowerCase().includes(query))&&(!state.showFavorites||state.favorites.has(chat.filename)));
+ el.sidebarCount.textContent=chats.length+(chats.length===1?" chat":" chats");el.favorites.classList.toggle("active",state.showFavorites);el.favorites.textContent=state.showFavorites?"★ Starred":"☆ Starred";el.list.innerHTML="";
+ if(!chats.length){const empty=document.createElement("div");empty.className="empty-list";empty.textContent=state.showFavorites?"No starred conversations yet. Star a chat to keep it here.":state.chats.length?"No conversations match your search.":"No chats loaded yet. Upload TXT files or drop them here.";el.list.append(empty);return}
+ chats.forEach(chat=>{
+  const item=document.createElement("div");item.className="chat-item"+(chat.id===state.currentChatId?" active":"");item.tabIndex=0;item.setAttribute("role","button");
   const avatar=document.createElement("div");avatar.className="avatar";avatar.textContent=initials(chat.name);
   const info=document.createElement("div");info.className="chat-info";const top=document.createElement("div");top.className="chat-info-top";
   const name=document.createElement("div");name.className="chat-name";name.textContent=chat.name;
   const count=document.createElement("div");count.className="chat-message-count";count.textContent=chat.messages.length.toLocaleString();
-  const snippet=document.createElement("div");snippet.className="chat-preview";snippet.textContent=preview(chat);top.append(name,count);info.append(top,snippet);item.append(avatar,info);
-  item.addEventListener("click",()=>openChat(chat.id));item.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openChat(chat.id)}});el.list.append(item);
+  const snippet=document.createElement("div");snippet.className="chat-preview";snippet.textContent=preview(chat);top.append(name,count);info.append(top,snippet);
+  const star=document.createElement("button");star.className="favorite-toggle"+(state.favorites.has(chat.filename)?" is-favorite":"");star.type="button";star.title=state.favorites.has(chat.filename)?"Remove from starred":"Star conversation";star.setAttribute("aria-label",star.title);star.textContent=state.favorites.has(chat.filename)?"★":"☆";
+  star.addEventListener("click",event=>{event.stopPropagation();if(state.favorites.has(chat.filename))state.favorites.delete(chat.filename);else state.favorites.add(chat.filename);try{localStorage.setItem("instagram-dm-favorites",JSON.stringify([...state.favorites]))}catch(e){}renderSidebar()});
+  item.append(avatar,info,star);item.addEventListener("click",()=>openChat(chat.id));
+  item.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();openChat(chat.id)}});el.list.append(item);
  });
 }
+
 function openChat(id){
  const chat=state.chats.find(c=>c.id===id);if(!chat)return;state.currentChatId=id;el.empty.classList.add("hidden");el.view.classList.remove("hidden");
  document.body.classList.toggle("mobile-chat-open",innerWidth<=540);el.name.textContent=chat.name;el.avatar.textContent=initials(chat.name);el.subtitle.textContent=chat.senders.join(" · ")||"Instagram conversation";
@@ -149,20 +217,22 @@ function goToMatch(){
 }
 function renderMessages(){
  const chat=current();if(!chat)return;el.messages.innerHTML="";const query=el.search.value.trim();let previousDate=null;
- chat.messages.forEach((m,i)=>{
-  const prev=chat.messages[i-1],next=chat.messages[i+1],system=!!m.system,me=!system&&m.sender===state.meSender,key=dateKey(m.date);
-  if(key&&key!==previousDate){const divider=document.createElement("div");divider.className="date-divider";const pill=document.createElement("span");pill.textContent=formatDate(m.date);divider.append(pill);el.messages.append(divider)}
+ chat.messages.forEach((message,index)=>{
+  const previous=chat.messages[index-1],next=chat.messages[index+1],system=!!message.system,me=!system&&message.sender===state.meSender,key=dateKey(message.date);
+  if(key&&key!==previousDate){const divider=document.createElement("div");divider.className="date-divider";const pill=document.createElement("span");pill.textContent=formatDate(message.date);divider.append(pill);el.messages.append(divider)}
   if(key)previousDate=key;
-  const continued=!!prev&&prev.sender===m.sender&&!!prev.system===system&&(!m.date||!prev.date||sameDay(m.date,prev.date));
-  const continues=!!next&&next.sender===m.sender&&!!next.system===system&&(!m.date||!next.date||sameDay(m.date,next.date));
-  const row=document.createElement("div");row.id="message-"+i;row.className=["message-row",system?"is-system":me?"is-me":"is-them",continued?"group-continuation":"group-start",continues?"":"group-end"].join(" ");
-  if(!me&&!system&&!continued){const meta=document.createElement("div");meta.className="message-meta";meta.textContent=m.sender;row.append(meta)}
-  const bubble=document.createElement("div");bubble.className="message-bubble";bubble.innerHTML=highlighted(m.text,query);row.append(bubble);
-  if(!continues&&m.date&&!system){const time=document.createElement("div");time.className="message-time";time.textContent=formatTime(m.date);row.append(time)}
+  const continued=!!previous&&previous.sender===message.sender&&!!previous.system===system&&(!message.date||!previous.date||sameDay(message.date,previous.date));
+  const continues=!!next&&next.sender===message.sender&&!!next.system===system&&(!message.date||!next.date||sameDay(message.date,next.date));
+  const row=document.createElement("div");row.id="message-"+index;row.dataset.index=String(index);row.className=["message-row",system?"is-system":me?"is-me":"is-them",continued?"group-continuation":"group-start",continues?"":"group-end"].join(" ");
+  if(!me&&!system)row.dataset.initials=initials(message.sender);
+  if(!me&&!system&&!continued){const meta=document.createElement("div");meta.className="message-meta";meta.textContent=message.sender;row.append(meta)}
+  const bubble=document.createElement("div");bubble.className="message-bubble";bubble.innerHTML=highlighted(message.text,query);bubble.title=(message.sender||"System")+(message.date?" · "+formatDate(message.date)+" at "+formatTime(message.date):"");row.append(bubble);
+  if(!continues&&message.date&&!system){const time=document.createElement("div");time.className="message-time";time.textContent=formatTime(message.date);row.append(time)}
   el.messages.append(row);
  });
  el.results.textContent=query&&state.matches.length?(state.matchIndex+1)+" / "+state.matches.length:"0 / 0";
 }
+
 function isTxt(f){return f&&/\.txt$/i.test(f.name)}
 function entryFiles(entry){
  return new Promise((resolve,reject)=>{
@@ -187,7 +257,41 @@ el.search.addEventListener("input",searchMessages);el.search.addEventListener("k
 el.prev.addEventListener("click",()=>moveMatch(-1));el.next.addEventListener("click",()=>moveMatch(1));
 el.top.addEventListener("click",()=>el.messages.scrollTo({top:0,behavior:"smooth"}));el.bottom.addEventListener("click",()=>el.messages.scrollTo({top:el.messages.scrollHeight,behavior:"smooth"}));
 el.back.addEventListener("click",()=>document.body.classList.remove("mobile-chat-open"));
+
+function copyText(text){
+ const fallback=()=>{const area=document.createElement("textarea");area.value=text;area.style.position="fixed";area.style.opacity="0";document.body.append(area);area.select();try{document.execCommand("copy");toast("Message copied")}catch(e){toast("Could not copy message")}area.remove()};
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(()=>toast("Message copied")).catch(fallback);else fallback();
+}
+function exportConversation(){
+ const chat=current();if(!chat){toast("Open a conversation first.");return}
+ const content=chat.messages.map(message=>"[ "+(message.date?message.date.toISOString():"Timestamp unavailable")+" ] "+(message.system?"System":message.sender)+": "+message.text).join("\n");
+ const blob=new Blob([content],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+ link.href=url;link.download=(chat.name.replace(/[^\w.-]+/g,"_")||"conversation")+"-export.txt";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);toast("Conversation exported.");
+}
+function openConversationDetails(){
+ const chat=current();if(!chat)return;const dated=chat.messages.filter(m=>m.date).map(m=>m.date.getTime()).sort((a,b)=>a-b);
+ const first=dated.length?formatDate(new Date(dated[0]))+" · "+formatTime(new Date(dated[0])):"Not available";
+ const last=dated.length?formatDate(new Date(dated[dated.length-1]))+" · "+formatTime(new Date(dated[dated.length-1])):"Not available";
+ const participants=chat.senders.length?chat.senders.map(esc).join(" · "):"No participants detected";
+ el.detailsBody.innerHTML='<div class="details-profile"><div class="avatar">'+esc(initials(chat.name))+'</div><strong>'+esc(chat.name)+'</strong><span>Imported Instagram conversation</span></div>'+
+ '<div class="details-grid"><div class="details-item"><small>Messages</small><strong>'+chat.messages.length.toLocaleString()+'</strong></div><div class="details-item"><small>Participants</small><strong>'+chat.senders.length+'</strong></div><div class="details-item"><small>First message</small><strong>'+esc(first)+'</strong></div><div class="details-item"><small>Last message</small><strong>'+esc(last)+'</strong></div></div>'+
+ '<div class="details-participants"><strong>Source file</strong><br>'+esc(chat.filename)+'<br><br><strong>Participants</strong><br>'+participants+'</div>';
+ el.modal.classList.add("open");
+}
+
+
+el.favorites.addEventListener("click",()=>{state.showFavorites=!state.showFavorites;renderSidebar()});
+el.details.addEventListener("click",openConversationDetails);el.export.addEventListener("click",exportConversation);
+el.closeDetails.addEventListener("click",()=>el.modal.classList.remove("open"));
+el.modal.addEventListener("click",event=>{if(event.target===el.modal)el.modal.classList.remove("open")});
+document.addEventListener("keydown",event=>{if(event.key==="Escape")el.modal.classList.remove("open")});
+el.messages.addEventListener("contextmenu",event=>{
+ const row=event.target.closest(".message-row");if(!row)return;const chat=current(),index=Number(row.dataset.index),message=chat&&chat.messages[index];if(!message)return;
+ event.preventDefault();copyText(message.text);
+});
+
 el.theme.addEventListener("click",()=>{const dark=document.body.dataset.theme==="dark";document.body.dataset.theme=dark?"light":"dark";el.theme.textContent=dark?"☾":"☼";try{localStorage.setItem("instagram-dm-theme",document.body.dataset.theme)}catch(e){}});
+try{const savedFavorites=JSON.parse(localStorage.getItem("instagram-dm-favorites")||"[]");if(Array.isArray(savedFavorites))state.favorites=new Set(savedFavorites)}catch(e){}
 try{const saved=localStorage.getItem("instagram-dm-theme");if(saved==="light")document.body.dataset.theme="light"}catch(e){}
 el.theme.textContent=document.body.dataset.theme==="dark"?"☼":"☾";renderSidebar();
 </script>
