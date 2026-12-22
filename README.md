@@ -1,75 +1,82 @@
 # Instagram DM Viewer
 
-A lightweight, privacy-first viewer for exported Instagram direct-message conversations. Load one or many chat `.txt` files and read them in an Instagram-inspired inbox and conversation interface — directly in your browser.
+A private, offline viewer for exported Instagram Direct Message conversations. Import one or many Instagram chat `.txt` files and read them in a familiar Instagram-inspired inbox and DM layout — directly in your browser.
 
-**No backend. No uploads. No external dependencies.**
+**100% client-side · Single HTML file · No backend · No external dependencies**
 
-## Features
+## Interface and features
 
-- **Multiple chat files:** Select multiple `.txt` files, choose an entire folder, or drag and drop files/folders into the page.
-- **Inbox sidebar:** Browse loaded conversations, search by filename or username, and see a message-count preview.
-- **Instagram-inspired chat UI:** Dark mode by default, with a light-mode toggle.
-- **Participant control:** Choose which participant represents “Me” to place your messages on the right; use **Swap sides** to switch quickly.
-- **In-chat search:** Search message text, highlight matches, and navigate through matches with Previous/Next (or Enter / Shift+Enter while focused in the search field).
-- **Readable conversations:** Date dividers, grouped consecutive messages, timestamps, multiline text, and emoji support.
-- **Navigation:** Jump to the top or bottom of the current conversation.
-- **Local processing:** Files are read using the browser's FileReader API. Chat contents are not sent to a server.
+- **Instagram-inspired layout:** narrow navigation rail, inbox column, conversation header, profile-style avatars, compact message groups, date separators, and a read-only composer.
+- **Dark and light themes:** dark mode by default; the theme preference is remembered locally in your browser.
+- **Multi-file and folder import:** choose multiple `.txt` files, load a folder, or drag and drop files/folders into the page.
+- **Inbox search:** filter conversations by their cleaned filename or username.
+- **Starred conversations:** pin important chats to a local Starred filter. Favorites are stored in localStorage on your device.
+- **Participant direction control:** choose which sender is “Me” so their messages appear on the right. Use **Swap sides** to switch participants.
+- **In-chat search:** search message text, highlight all matches, and step through them with Previous/Next or Enter / Shift+Enter.
+- **Conversation details:** inspect participants, source filename, message count, and the first/last parsed message timestamps.
+- **Export conversation:** download the parsed conversation as a text file.
+- **Copy message:** right-click a message bubble to copy its text.
+- **Navigation:** jump to the top or bottom of a conversation.
+- **Preserved content:** multiline messages, blank continuation lines, and emoji are retained as text.
 
 ## Run locally
 
-1. Open the repository and download the [`index.html`](./index.html) file (or clone the repository).
-2. Open `index.html` in a modern browser such as Chrome, Brave, Safari, or Edge.
-3. Use **Upload chats** to choose TXT files, or **Folder** to load a folder of exported conversations.
-4. Select a conversation in the sidebar. Choose your participant in the **Me** selector if the automatic selection is incorrect.
+1. Download [`index.html`](./index.html) from this repository (or clone the repository).
+2. Open `index.html` in a recent version of Chrome, Brave, Safari, or Edge.
+3. Choose **Upload chats** for multiple TXT files or **Folder** to load an entire export directory.
+4. Open a conversation from the inbox. Adjust the **Me** selector if the right/left message direction is reversed.
 
-You can also drag and drop TXT files or a folder onto the page.
+No installation, build process, or local server is required.
 
 ## Publish with GitHub Pages
 
-This is a static, single-file application and does not require a build step.
+This is a static single-file application. GitHub Pages can serve it directly from the root of `main`.
 
-1. In the repository, open **Settings → Pages**.
-2. Under **Build and deployment**, choose **Deploy from a branch**.
+1. Open **Settings → Pages** in this repository.
+2. Under **Build and deployment**, select **Deploy from a branch**.
 3. Select branch **main** and folder **/(root)**, then save.
-4. After GitHub Pages finishes publishing, open the URL shown in the Pages settings. For this repository, the expected project URL is:
+4. When the Pages deployment completes, use the site URL displayed in the Pages settings. The expected URL is:
 
    `https://siddhantkrishna.github.io/instagram-dm-viewer/`
 
-GitHub Pages must be enabled in repository settings before that URL will serve the application.
+GitHub Pages must be enabled in repository settings before the URL is available.
 
-## Supported text structure
+## Parser and supported formats
 
-The parser recognizes common timestamp-and-sender layouts, including examples such as:
+The parser prioritizes Instagram's common timestamp-first TXT layout:
 
 ```text
-[2026-12-21 16:40:00] Alex: Hey!
-2026-12-21 16:41:00 - You: Hello
-21/12/2026, 16:42 - Alex: How are you?
-Dec 21, 2026, 4:43 PM - You: Good!
+2025-03-12 19:42:10 UTC+05:30 - account_name: Hello
+2025-03-12 19:42:14 UTC+05:30 - You: Hi!
 ```
 
-A new timestamp/sender line starts a new message. Lines that do not match a supported message header are appended to the previous message so multiline messages are retained. If an unrecognized line appears before any parsed message, it is shown as a system message rather than discarded.
+It also supports bracketed timestamps, common day/month numeric timestamps, month-name timestamps, and a timestamp / sender / message pipe-separated layout.
 
-Export formats can vary by Instagram version, locale, and export settings. If a particular TXT format is not recognized correctly, adjust the parsing expressions in the `detect()` and `parseDate()` functions in `index.html` for that format.
+- ISO-style timestamps with explicit UTC offsets (such as `UTC+05:30`) are interpreted with that offset.
+- The first `: ` after the timestamp separates the sender from the message; later colons remain part of the message.
+- Timestamped export notices that do not contain a sender separator are retained as system rows.
+- Lines that do not begin a recognized message are appended to the previous message, preserving multiline content. Unrecognized non-empty lines at the beginning of a file are displayed as system messages.
+
+Instagram export formats can vary by account, locale, and export version. The original sample format was not supplied when this application was created, so the parser supports common patterns rather than claiming compatibility with every export variant. For a format that is not recognized, update `parseDate()` and `detect()` in `index.html` using a few real, anonymized lines from that export.
 
 ## Privacy and limitations
 
-- All chat parsing and rendering happen in the browser tab that you opened.
-- The application does not contain a backend, analytics, remote storage, or upload feature.
-- The light/dark preference may be saved in your browser's localStorage. Conversation contents are not saved by the application.
-- Keep exported chat files private and use a trusted device/browser. Closing or refreshing the page clears the loaded conversations.
-- This viewer displays text exports. It does not reconstruct Instagram's original media, voice notes, reactions, or other attachments unless those are represented as text in the export.
-- The parser is designed for common text-export patterns, not every possible Instagram export variation.
+- TXT files are read in the browser using the FileReader API. The app does not upload chat data to a server.
+- The app has no backend, analytics, external script, or runtime dependency.
+- The current session's conversations are held in browser memory and are cleared when the page is refreshed or closed.
+- Theme and starred-chat preferences are stored locally in browser localStorage. The app does not save message contents there.
+- This is a text-export reader. It does not reconstruct original Instagram photos, videos, voice notes, reactions, or other binary attachments unless the export represents them as text.
+- This is a viewer, not a messaging client. Sending or replying to messages is intentionally disabled.
+- Parsed/exported timestamps are normalized when exporting; the exported text does not preserve the exact original timezone notation.
 
 ## Project structure
 
 ```text
 instagram-dm-viewer/
-└── index.html
+├── index.html   # Complete application: HTML, CSS, and JavaScript
+└── README.md    # Documentation
 ```
-
-The application is intentionally kept in one file: HTML, CSS, and JavaScript are embedded in `index.html`.
 
 ## License
 
-No license has been specified yet. Until a license is added, standard copyright restrictions apply; do not assume the code is available for unrestricted reuse.
+No license has been added. Unless a license file is included, standard copyright rules apply and reuse is not automatically granted.
