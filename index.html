@@ -75,12 +75,12 @@ body[data-theme="light"]{color-scheme:light;--bg:#fff;--side:#fff;--panel:#fff;-
  <div class="sidebar-top">
   <div class="sidebar-heading"><div class="brand">Messages<small>Instagram DM archive</small></div><button class="icon-button" id="themeButton" title="Toggle light/dark mode">☼</button></div>
   <div class="sidebar-actions"><label class="upload-button" for="fileInput">+ Upload chats</label><label class="upload-button folder-button" for="folderInput">Folder</label></div>
-  <input class="hidden-input" type="file" id="fileInput" accept=".txt,text/plain" multiple>
-  <input class="hidden-input" type="file" id="folderInput" accept=".txt,text/plain" multiple webkitdirectory directory>
+  <input class="hidden-input" type="file" id="fileInput" accept=".txt,.json,text/plain,application/json" multiple>
+  <input class="hidden-input" type="file" id="folderInput" accept=".txt,.json,text/plain,application/json" multiple webkitdirectory directory>
   <div class="sidebar-search"><span>⌕</span><input type="search" id="chatSearch" placeholder="Search chats..." autocomplete="off"></div>
  </div>
  <div class="inbox-heading"><span>All conversations</span><button class="favorites-filter" id="favoritesFilter" type="button">☆ Starred</button><span id="sidebarCount" class="chat-count">0 chats</span></div>
- <div class="chat-list" id="chatList"><div class="empty-list">No chats loaded yet.<br>Upload TXT files or drop them here.</div></div>
+ <div class="chat-list" id="chatList"><div class="empty-list">No chats loaded yet.<br>Upload TXT or JSON files or drop them here.</div></div>
  <div class="sidebar-bottom">Files are processed locally in your browser. Nothing is uploaded to a server.</div>
 </aside>
 <main class="main">
@@ -104,7 +104,7 @@ body[data-theme="light"]{color-scheme:light;--bg:#fff;--side:#fff;--panel:#fff;-
 <div class="details-modal" id="detailsModal" role="dialog" aria-modal="true" aria-labelledby="detailsTitle">
  <div class="details-card"><div class="details-head"><h2 id="detailsTitle">Conversation details</h2><button class="details-close" id="closeDetails" aria-label="Close">×</button></div><div id="detailsBody"></div></div>
 </div>
-<div class="drop-overlay" id="dropOverlay">Drop Instagram TXT files here</div><div class="toast" id="toast"></div>
+<div class="drop-overlay" id="dropOverlay">Drop Instagram TXT or JSON files here</div><div class="toast" id="toast"></div>
 <script>
 "use strict";
 const state={chats:[],currentChatId:null,meSender:null,matches:[],matchIndex:-1,nextId:0,loaded:new Set(),favorites:new Set(),showFavorites:false,toastTimer:null};
@@ -129,7 +129,7 @@ function getSearchIndex(chat){
 const $=s=>document.querySelector(s);
 const el={file:$("#fileInput"),folder:$("#folderInput"),list:$("#chatList"),chatSearch:$("#chatSearch"),sidebarCount:$("#sidebarCount"),theme:$("#themeButton"),empty:$("#emptyState"),view:$("#chatView"),avatar:$("#headerAvatar"),name:$("#headerName"),subtitle:$("#headerSubtitle"),me:$("#meSelector"),swap:$("#swapButton"),back:$("#backButton"),search:$("#messageSearch"),results:$("#searchResults"),prev:$("#previousMatch"),next:$("#nextMatch"),count:$("#messageCount"),messages:$("#messagesContainer"),footer:$("#footerNote"),top:$("#jumpTop"),bottom:$("#jumpBottom"),drop:$("#dropOverlay"),toast:$("#toast"),favorites:$("#favoritesFilter"),details:$("#detailsButton"),export:$("#exportButton"),modal:$("#detailsModal"),detailsBody:$("#detailsBody"),closeDetails:$("#closeDetails")};
 function toast(text){el.toast.textContent=text;el.toast.classList.add("visible");clearTimeout(state.toastTimer);state.toastTimer=setTimeout(()=>el.toast.classList.remove("visible"),2800)}
-function cleanName(name){return name.split(/[\\/]/).pop().replace(/\.txt$/i,"").replace(/_[0-9]{8,}$/,"")||"Unknown conversation"}
+function cleanName(name){return name.split(/[\\/]/).pop().replace(/\.(?:txt|json)$/i,"").replace(/_[0-9]{8,}$/,"")||"Unknown conversation"}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c]))}
 function escRegex(s){return s.split("").map(c=>".*+?^$"+"{}()|[]\\".includes(c)?"\\"+c:c).join("")}
 function initials(s){return String(s||"?").trim().slice(0,2).replace(/\s/g,"").toUpperCase()||"?"}
@@ -208,6 +208,182 @@ function parseChat(text){
  }return messages;
 }
 
+
+
+function parseInstagramJSON(data,fileName){
+ const rawMessages=Array.isArray(data)
+  ? data
+  : data && Array.isArray(data.messages)
+   ? data.messages
+   : null;
+
+ if(!rawMessages){
+  throw new Error("This JSON file is not an Instagram conversation export. Expected a messages array.");
+ }
+
+ const participantNames=[];
+ const rawParticipants=Array.isArray(data?.participants)?data.participants:[];
+
+ for(const participant of rawParticipants){
+  const name=typeof participant==="string"
+   ? participant.trim()
+   : String(participant?.name || participant?.username || participant?.full_name || "").trim();
+
+  if(name && !participantNames.includes(name))participantNames.push(name);
+ }
+
+ const attachmentFields=[
+  ["photos","Photo"],
+  ["videos","Video"],
+  ["audio_files","Audio"],
+  ["files","File"],
+  ["gifs","GIF"],
+  ["animated_images","GIF"]
+ ];
+
+ const normalized=rawMessages.map((item,order)=>{
+  if(!item || typeof item!=="object" || Array.isArray(item))return null;
+
+  const sender=String(
+   item.sender_name ??
+   item.sender?.name ??
+   item.sender ??
+   ""
+  ).trim();
+
+  const rawContent=item.content;
+  let body="";
+
+  if(typeof rawContent==="string"){
+   body=rawContent;
+  }else if(Array.isArray(rawContent)){
+   body=rawContent.map(part=>{
+    if(typeof part==="string")return part;
+    if(part && typeof part==="object"){
+     return String(part.text ?? part.content ?? "");
+    }
+    return "";
+   }).filter(Boolean).join("");
+  }else if(rawContent && typeof rawContent==="object"){
+   body=String(rawContent.text ?? rawContent.content ?? "");
+  }
+
+  const attachmentLabels=[];
+
+  for(const [field,label] of attachmentFields){
+   const value=item[field];
+   if(Array.isArray(value) && value.length){
+    attachmentLabels.push(value.length>1 ? "["+label+" × "+value.length+"]" : "["+label+"]");
+   }else if(value && typeof value==="object"){
+    attachmentLabels.push("["+label+"]");
+   }
+  }
+
+  if(item.sticker)attachmentLabels.push("[Sticker]");
+
+  if(attachmentLabels.length){
+   body=body.trim()
+    ? body.trim()+"\n"+attachmentLabels.join(" ")
+    : attachmentLabels.join(" ");
+  }
+
+  if(!body.trim() && item.share){
+   const share=item.share;
+   const link=typeof share==="object"
+    ? String(share.link ?? share.url ?? "")
+    : "";
+   body=link ? "Shared a post: "+link : "[Shared a post]";
+  }
+
+  if(!body.trim() && item.call_duration){
+   body="[Call · "+String(item.call_duration)+" seconds]";
+  }
+
+  if(!body.trim() && item.is_unsent_image_by_messenger_kid_parent){
+   body="[Unsent media]";
+  }
+
+  if(!body.trim()){
+   const type=String(item.type ?? "").trim();
+   body=type ? "["+type.replace(/_/g," ")+"]" : "[Message]";
+  }
+
+  const rawTimestamp=item.timestamp_ms ?? item.timestamp ?? item.created_at ?? null;
+  let date=null;
+
+  if(rawTimestamp!==null && rawTimestamp!==undefined && String(rawTimestamp).trim()!==""){
+   const numeric=Number(rawTimestamp);
+
+   if(Number.isFinite(numeric)){
+    const milliseconds=Math.abs(numeric)<1e12 ? numeric*1000 : numeric;
+    const candidate=new Date(milliseconds);
+    if(!isNaN(candidate.getTime()))date=candidate;
+   }else{
+    const parsed=parseDate(rawTimestamp);
+    if(parsed)date=parsed;
+   }
+  }
+
+  return {
+   sender:sender || "Instagram",
+   text:body,
+   date,
+   system:!sender || item.is_system===true,
+   _order:order
+  };
+ }).filter(Boolean);
+
+ if(!normalized.length){
+  throw new Error("No readable messages were found in this JSON file.");
+ }
+
+ normalized.sort((a,b)=>{
+  if(a.date && b.date)return a.date.getTime()-b.date.getTime() || a._order-b._order;
+  if(a.date)return -1;
+  if(b.date)return 1;
+  return a._order-b._order;
+ });
+
+ const messages=normalized.map(({_order,...message})=>message);
+ const senders=[...participantNames];
+
+ for(const message of messages){
+  if(!message.system && message.sender && !senders.includes(message.sender)){
+   senders.push(message.sender);
+  }
+ }
+
+ const title=data && !Array.isArray(data) && typeof data.title==="string"
+  ? data.title.trim()
+  : "";
+
+ return {messages,senders,title:title || cleanName(fileName)};
+}
+
+function parseChatFile(text,fileName){
+ const isJsonFile=/\.json$/i.test(fileName);
+ let data=null;
+ let parsedJSON=false;
+
+ try{
+  data=JSON.parse(String(text).replace(/^\uFEFF/,""));
+  parsedJSON=true;
+ }catch(error){
+  if(isJsonFile){
+   throw new Error("Could not read this JSON file. Make sure it is a valid Instagram export.");
+  }
+ }
+
+ if(parsedJSON && (
+  isJsonFile ||
+  Array.isArray(data) ||
+  (data && typeof data==="object" && Array.isArray(data.messages))
+ )){
+  return parseInstagramJSON(data,fileName);
+ }
+
+ return {messages:parseChat(text),senders:[],title:""};
+}
 
 const ARCHIVE_DB_NAME="instagram-dm-viewer-local";
 const ARCHIVE_DB_VERSION=1;
@@ -391,11 +567,11 @@ async function loadFiles(input){
  await restoreSavedChats();
 
  const files=Array.from(input||[]).filter(
-  file=>/\.txt$/i.test(file.name)||file.type==="text/plain"
+  file=>/\.(?:txt|json)$/i.test(file.name)||file.type==="text/plain"||file.type==="application/json"
  );
 
  if(!files.length){
-  toast("No TXT files found.");
+  toast("No TXT or JSON files found.");
   return;
  }
 
@@ -415,8 +591,9 @@ async function loadFiles(input){
   }
 
   try{
-   const messages=parseChat(await readFile(file));
-   const senders=[];
+   const parsed=parseChatFile(await readFile(file),file.name);
+   const messages=parsed.messages;
+   const senders=[...parsed.senders];
 
    for(const message of messages){
     if(!message.system && message.sender && !senders.includes(message.sender)){
@@ -432,7 +609,7 @@ async function loadFiles(input){
     id:++state.nextId,
     importKey:key,
     filename:file.name,
-    name:cleanName(file.name),
+    name:parsed.title || cleanName(file.name),
     messages,
     senders,
     searchIndex,
@@ -493,7 +670,7 @@ function renderSidebarRows(chats,request){
    ?"No starred conversations yet. Star a chat to keep it here."
    :state.chats.length
     ?"No conversations match your search."
-    :"No chats loaded yet. Upload TXT files or drop them here.";
+    :"No chats loaded yet. Upload TXT or JSON files or drop them here.";
   el.list.append(empty);
   return;
  }
@@ -854,7 +1031,7 @@ function renderMessages(){
  el.results.textContent=query&&state.matches.length?(state.matchIndex+1)+" / "+state.matches.length:"0 / 0";
 }
 
-function isTxt(f){return f&&/\.txt$/i.test(f.name)}
+function isSupportedChatFile(f){return !!f&&(/\.(?:txt|json)$/i.test(f.name)||f.type==="text/plain"||f.type==="application/json")}
 function entryFiles(entry){
  return new Promise((resolve,reject)=>{
   if(entry.isFile){entry.file(resolve,reject);return}
@@ -864,7 +1041,7 @@ function entryFiles(entry){
 }
 async function droppedFiles(dt){
  const entries=[],files=[];if(dt.items?.length){for(const item of Array.from(dt.items)){if(item.kind!=="file")continue;const entry=item.webkitGetAsEntry?.();if(entry)entries.push(entry);else{const f=item.getAsFile();if(f)files.push(f)}}}else files.push(...Array.from(dt.files||[]));
- return [...files,...(await Promise.all(entries.map(entryFiles))).flat()].filter(isTxt);
+ return [...files,...(await Promise.all(entries.map(entryFiles))).flat()].filter(isSupportedChatFile);
 }
 let dragDepth=0;
 document.addEventListener("dragenter",e=>{e.preventDefault();dragDepth++;el.drop.classList.add("visible")});
