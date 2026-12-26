@@ -502,17 +502,44 @@ function findMediaFile(uri){
  return state.mediaFiles.get("basename:"+key.split("/").pop()) || null;
 }
 
+
+function getMediaMimeType(uri,fallbackType=""){
+ const name=String(uri || "").split(/[?#]/)[0].toLowerCase();
+ const extension=name.includes(".") ? name.split(".").pop() : "";
+ const known={
+  ogg:"audio/ogg",oga:"audio/ogg",opus:"audio/ogg",
+  mp3:"audio/mpeg",m4a:"audio/mp4",mp4a:"audio/mp4",
+  aac:"audio/aac",wav:"audio/wav",wave:"audio/wav",
+  mp4:"video/mp4",m4v:"video/mp4",mov:"video/quicktime",webm:"video/webm",
+  jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",gif:"image/gif"
+ };
+ if(known[extension])return known[extension];
+
+ const fallback=String(fallbackType || "").toLowerCase().trim();
+ if(fallback && fallback!=="application/octet-stream" && fallback!=="binary/octet-stream")return fallback;
+ return "application/octet-stream";
+}
+
+function normalizeMediaBlob(uri,blob){
+ if(!(blob instanceof Blob))return blob;
+ const mimeType=getMediaMimeType(uri,blob.type);
+ return blob.type===mimeType ? blob : new Blob([blob],{type:mimeType});
+}
+
 function saveArchivedMedia(uri,file){
  const key=normalizeMediaPath(uri);
  if(!key || !file)return Promise.resolve(false);
+
+ const mimeType=getMediaMimeType(uri,file.type);
+ const normalizedBlob=new Blob([file],{type:mimeType});
 
  return openArchiveDB().then(db=>new Promise((resolve,reject)=>{
   const transaction=db.transaction("media","readwrite");
   transaction.objectStore("media").put({
    key,
    name:file.name || key.split("/").pop(),
-   type:file.type || "",
-   blob:file.slice(0,file.size,file.type || "application/octet-stream"),
+   type:mimeType,
+   blob:normalizedBlob,
    savedAt:Date.now()
   });
 
@@ -549,6 +576,9 @@ function getMediaURL(uri){
   }
 
   if(!blob)return null;
+
+  // Repair legacy IndexedDB blobs previously saved with application/octet-stream.
+  blob=normalizeMediaBlob(uri,blob);
 
   const url=URL.createObjectURL(blob);
   state.mediaUrls.set(key,url);
@@ -768,6 +798,7 @@ function createVoicePlayer(url,item,attachment){
  audio.preload="metadata";
  audio.src=url;
  audio.setAttribute("aria-label","Voice message audio");
+ audio.dataset.mimeType=getMediaMimeType(attachment.uri);
 
  const play=document.createElement("button");
  play.type="button";
@@ -825,16 +856,23 @@ function createVoicePlayer(url,item,attachment){
    console.error("Voice message playback failed:",{
     uri:attachment.uri,
     error,
+    inferredMimeType:getMediaMimeType(attachment.uri),
+    blobType:audio.currentSrc ? "blob URL" : "missing source",
+    elementError:audio.error?.message,
     mediaError:audio.error?.code,
     networkState:audio.networkState,
     readyState:audio.readyState,
+    canPlayOgg:audio.canPlayType("audio/ogg"),
+    canPlayOpus:audio.canPlayType('audio/ogg; codecs="opus"'),
     sourceType:audio.currentSrc
    });
 
    const code=audio.error?.code;
-   status.textContent=code===3 || code===4
-    ? "This OGG recording could not be decoded by the browser."
-    : "Playback failed. Check this recording in the browser console.";
+   status.textContent=code===4
+    ? "The browser does not support this audio format or the recording is damaged."
+    : code===3
+     ? "The browser could not decode this recording."
+     : "Playback failed. Check this recording in the browser console.";
   }finally{
    play.disabled=false;
   }
