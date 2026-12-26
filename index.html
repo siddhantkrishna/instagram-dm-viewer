@@ -76,6 +76,18 @@ body[data-theme="light"]{color-scheme:light;--bg:#fff;--side:#fff;--panel:#fff;-
 .clear-archive-button{border:1px solid var(--border);background:transparent;color:var(--muted);font-size:10px;padding:5px 8px;border-radius:6px;white-space:nowrap}
 .clear-archive-button:hover{border-color:#b75a5a;color:#ff8d8d;background:rgba(190,55,55,.08)}
 .clear-archive-button:disabled{opacity:.55;cursor:wait}
+
+.voice-player{position:relative;z-index:2;display:flex;align-items:center;gap:9px;width:min(340px,100%);min-width:0;padding:8px 10px;border-radius:22px;background:rgba(255,255,255,.09);pointer-events:auto;isolation:isolate}
+.voice-play-button{position:relative;z-index:3;flex:0 0 34px;width:34px;height:34px;border:0;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14);color:var(--text);font-size:15px;cursor:pointer;pointer-events:auto;touch-action:manipulation}
+.voice-play-button:hover{background:rgba(255,255,255,.24)}
+.voice-play-button:disabled{opacity:.6;cursor:wait}
+.voice-time{flex:0 0 auto;min-width:29px;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+.voice-progress{position:relative;z-index:3;flex:1;min-width:35px;width:100%;height:20px;margin:0;accent-color:var(--text);cursor:pointer;pointer-events:auto;touch-action:pan-x}
+.voice-audio-source{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.voice-player-status{position:absolute;left:10px;right:10px;top:100%;padding-top:4px;font-size:10px;color:#e4ad72;white-space:normal}
+.message-media-item:has(.voice-player){padding-bottom:8px}
+.message-bubble:has(.voice-player){overflow:visible}
+
 </style>
 </head>
 <body data-theme="dark">
@@ -740,6 +752,140 @@ async function linkJsonSidecarsToTextChats(){
  return {linkedMessages,removedSidecars};
 }
 
+
+function formatMediaClock(seconds){
+ if(!Number.isFinite(seconds) || seconds<0)return "0:00";
+ const value=Math.floor(seconds);
+ return Math.floor(value/60)+":"+String(value%60).padStart(2,"0");
+}
+
+function createVoicePlayer(url,item,attachment){
+ const player=document.createElement("div");
+ player.className="voice-player";
+
+ const audio=document.createElement("audio");
+ audio.className="voice-audio-source";
+ audio.preload="metadata";
+ audio.src=url;
+ audio.setAttribute("aria-label","Voice message audio");
+
+ const play=document.createElement("button");
+ play.type="button";
+ play.className="voice-play-button";
+ play.textContent="▶";
+ play.setAttribute("aria-label","Play voice message");
+ play.title="Play voice message";
+
+ const current=document.createElement("span");
+ current.className="voice-time";
+ current.textContent="0:00";
+
+ const progress=document.createElement("input");
+ progress.type="range";
+ progress.className="voice-progress";
+ progress.min="0";
+ progress.max="1000";
+ progress.value="0";
+ progress.step="1";
+ progress.setAttribute("aria-label","Seek voice message");
+
+ const duration=document.createElement("span");
+ duration.className="voice-time";
+ duration.textContent="…";
+
+ const status=document.createElement("div");
+ status.className="voice-player-status";
+ status.textContent="";
+
+ function updateProgress(){
+  const total=audio.duration;
+  const now=Number.isFinite(audio.currentTime)?audio.currentTime:0;
+  current.textContent=formatMediaClock(now);
+  if(Number.isFinite(total) && total>0){
+   duration.textContent=formatMediaClock(total);
+   progress.value=String(Math.round((now/total)*1000));
+  }
+ }
+
+ play.addEventListener("click",async event=>{
+  event.preventDefault();
+  event.stopPropagation();
+
+  if(!audio.paused){
+   audio.pause();
+   return;
+  }
+
+  status.textContent="";
+  play.disabled=true;
+
+  try{
+   await audio.play();
+  }catch(error){
+   console.error("Voice message playback failed:",{
+    uri:attachment.uri,
+    error,
+    mediaError:audio.error?.code,
+    networkState:audio.networkState,
+    readyState:audio.readyState,
+    sourceType:audio.currentSrc
+   });
+
+   const code=audio.error?.code;
+   status.textContent=code===3 || code===4
+    ? "This OGG recording could not be decoded by the browser."
+    : "Playback failed. Check this recording in the browser console.";
+  }finally{
+   play.disabled=false;
+  }
+ });
+
+ audio.addEventListener("play",()=>{
+  play.textContent="Ⅱ";
+  play.setAttribute("aria-label","Pause voice message");
+  play.title="Pause voice message";
+ });
+ audio.addEventListener("pause",()=>{
+  play.textContent="▶";
+  play.setAttribute("aria-label","Play voice message");
+  play.title="Play voice message";
+ });
+ audio.addEventListener("ended",()=>{
+  play.textContent="▶";
+  play.setAttribute("aria-label","Play voice message");
+  play.title="Play voice message";
+  audio.currentTime=0;
+  updateProgress();
+ });
+ audio.addEventListener("loadedmetadata",updateProgress);
+ audio.addEventListener("durationchange",updateProgress);
+ audio.addEventListener("timeupdate",updateProgress);
+ audio.addEventListener("error",()=>{
+  const code=audio.error?.code;
+  status.textContent=code===3 || code===4
+   ? "Unsupported or damaged audio encoding."
+   : "Audio could not be loaded.";
+  console.error("Voice audio element error:",{
+   uri:attachment.uri,
+   code,
+   message:audio.error?.message,
+   source:audio.currentSrc
+  });
+ });
+
+ progress.addEventListener("input",event=>{
+  event.stopPropagation();
+  if(Number.isFinite(audio.duration) && audio.duration>0){
+   audio.currentTime=(Number(progress.value)/1000)*audio.duration;
+  }
+ });
+ progress.addEventListener("click",event=>event.stopPropagation());
+
+ player.append(play,current,progress,duration,audio,status);
+ item.append(player);
+ audio.load();
+}
+
 function appendMessageMedia(bubble,message){
  const attachments=Array.isArray(message.attachments)?message.attachments:[];
  if(!attachments.length)return;
@@ -780,12 +926,7 @@ function appendMessageMedia(bubble,message){
    status.remove();
 
    if(type==="audio"){
-    const audio=document.createElement("audio");
-    audio.controls=true;
-    audio.preload="none";
-    audio.src=url;
-    audio.setAttribute("aria-label","Play voice message");
-    item.append(audio);
+    createVoicePlayer(url,item,attachment);
    }else if(type==="video"){
     const video=document.createElement("video");
     video.controls=true;
