@@ -71,6 +71,11 @@ body[data-theme="light"]{color-scheme:light;--bg:#fff;--side:#fff;--panel:#fff;-
 .message-media-item a{font-size:11px;color:var(--accent)}
 .message-media-status{font-size:10px;color:var(--muted);padding:8px 10px;border-radius:9px;background:rgba(127,127,127,.12)}
 .message-media-status.missing{color:#d6a86b}
+
+.inbox-heading-actions{display:flex;align-items:center;gap:7px;min-width:0}
+.clear-archive-button{border:1px solid var(--border);background:transparent;color:var(--muted);font-size:10px;padding:5px 8px;border-radius:6px;white-space:nowrap}
+.clear-archive-button:hover{border-color:#b75a5a;color:#ff8d8d;background:rgba(190,55,55,.08)}
+.clear-archive-button:disabled{opacity:.55;cursor:wait}
 </style>
 </head>
 <body data-theme="dark">
@@ -89,7 +94,7 @@ body[data-theme="light"]{color-scheme:light;--bg:#fff;--side:#fff;--panel:#fff;-
   <input class="hidden-input" type="file" id="folderInput" multiple webkitdirectory directory>
   <div class="sidebar-search"><span>⌕</span><input type="search" id="chatSearch" placeholder="Search chats..." autocomplete="off"></div>
  </div>
- <div class="inbox-heading"><span>All conversations</span><button class="favorites-filter" id="favoritesFilter" type="button">☆ Starred</button><span id="sidebarCount" class="chat-count">0 chats</span></div>
+ <div class="inbox-heading"><span>All conversations</span><div class="inbox-heading-actions"><button class="favorites-filter" id="favoritesFilter" type="button">☆ Starred</button><button class="clear-archive-button" id="clearArchiveButton" type="button" title="Remove all imported conversations and saved media">Clear all</button><span id="sidebarCount" class="chat-count">0 chats</span></div></div>
  <div class="chat-list" id="chatList"><div class="empty-list">No chats loaded yet.<br>Upload Instagram JSON/TXT files or choose the export folder to include voice notes.</div></div>
  <div class="sidebar-bottom">Files are processed locally in your browser. Nothing is uploaded to a server.</div>
 </aside>
@@ -137,7 +142,7 @@ function getSearchIndex(chat){
 }
 
 const $=s=>document.querySelector(s);
-const el={file:$("#fileInput"),folder:$("#folderInput"),list:$("#chatList"),chatSearch:$("#chatSearch"),sidebarCount:$("#sidebarCount"),theme:$("#themeButton"),empty:$("#emptyState"),view:$("#chatView"),avatar:$("#headerAvatar"),name:$("#headerName"),subtitle:$("#headerSubtitle"),me:$("#meSelector"),swap:$("#swapButton"),back:$("#backButton"),search:$("#messageSearch"),results:$("#searchResults"),prev:$("#previousMatch"),next:$("#nextMatch"),count:$("#messageCount"),messages:$("#messagesContainer"),footer:$("#footerNote"),top:$("#jumpTop"),bottom:$("#jumpBottom"),drop:$("#dropOverlay"),toast:$("#toast"),favorites:$("#favoritesFilter"),details:$("#detailsButton"),export:$("#exportButton"),modal:$("#detailsModal"),detailsBody:$("#detailsBody"),closeDetails:$("#closeDetails")};
+const el={file:$("#fileInput"),folder:$("#folderInput"),list:$("#chatList"),chatSearch:$("#chatSearch"),sidebarCount:$("#sidebarCount"),theme:$("#themeButton"),empty:$("#emptyState"),view:$("#chatView"),avatar:$("#headerAvatar"),name:$("#headerName"),subtitle:$("#headerSubtitle"),me:$("#meSelector"),swap:$("#swapButton"),back:$("#backButton"),search:$("#messageSearch"),results:$("#searchResults"),prev:$("#previousMatch"),next:$("#nextMatch"),count:$("#messageCount"),messages:$("#messagesContainer"),footer:$("#footerNote"),top:$("#jumpTop"),bottom:$("#jumpBottom"),drop:$("#dropOverlay"),toast:$("#toast"),favorites:$("#favoritesFilter"),clearArchive:$("#clearArchiveButton"),details:$("#detailsButton"),export:$("#exportButton"),modal:$("#detailsModal"),detailsBody:$("#detailsBody"),closeDetails:$("#closeDetails")};
 function toast(text){el.toast.textContent=text;el.toast.classList.add("visible");clearTimeout(state.toastTimer);state.toastTimer=setTimeout(()=>el.toast.classList.remove("visible"),2800)}
 function cleanName(name){return name.split(/[\\/]/).pop().replace(/\.(?:txt|json)$/i,"").replace(/_[0-9]{8,}$/,"")||"Unknown conversation"}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c]))}
@@ -1414,7 +1419,94 @@ function openConversationDetails(){
 }
 
 
+
+async function clearLocalArchive(){
+ const currentCount=state.chats.length;
+ const confirmed=window.confirm(
+  "Clear all "+currentCount+" imported conversation(s) and saved media from this browser?\n\nThis does not delete your original Instagram export files."
+ );
+
+ if(!confirmed)return;
+
+ el.clearArchive.disabled=true;
+ el.clearArchive.textContent="Clearing…";
+
+ try{
+  // Finish startup restore first so a late restore cannot repopulate the sidebar.
+  await restoreSavedChats();
+
+  const db=await openArchiveDB();
+
+  await new Promise((resolve,reject)=>{
+   const transaction=db.transaction(["chats","media"],"readwrite");
+   transaction.objectStore("chats").clear();
+   transaction.objectStore("media").clear();
+
+   transaction.oncomplete=()=>resolve();
+   transaction.onerror=()=>reject(
+    transaction.error || new Error("Could not clear the local archive.")
+   );
+   transaction.onabort=()=>reject(
+    transaction.error || new Error("Archive clearing was cancelled.")
+   );
+  });
+
+  // Cancel background searches and discard all in-memory references.
+  sidebarSearchRequest++;
+  dmSearchRequest++;
+  clearTimeout(sidebarSearchTimer);
+  clearTimeout(dmSearchDebounceTimer);
+
+  for(const url of state.mediaUrls.values()){
+   try{URL.revokeObjectURL(url)}catch(error){}
+  }
+
+  state.mediaUrls.clear();
+  state.mediaLoads.clear();
+  state.mediaFiles.clear();
+
+  state.chats=[];
+  state.loaded.clear();
+  state.currentChatId=null;
+  state.meSender=null;
+  state.matches=[];
+  state.matchIndex=-1;
+  state.nextId=0;
+  state.showFavorites=false;
+  state.favorites.clear();
+
+  try{
+   localStorage.removeItem("instagram-dm-favorites");
+  }catch(error){}
+
+  el.chatSearch.value="";
+  el.search.value="";
+  el.results.textContent="0 / 0";
+  el.messages.replaceChildren();
+  el.name.textContent="Conversation";
+  el.subtitle.textContent="Instagram conversation";
+  el.count.textContent="0 messages";
+  el.footer.textContent="Conversation loaded locally";
+
+  el.view.classList.add("hidden");
+  el.empty.classList.remove("hidden");
+  document.body.classList.remove("mobile-chat-open");
+
+  renderSidebar();
+  updateSearchNavigation();
+
+  toast("Archive cleared. You can now import your conversation and media again.");
+ }catch(error){
+  console.error("Could not clear local archive:",error);
+  toast("Could not clear the archive. Check the console for details.");
+ }finally{
+  el.clearArchive.disabled=false;
+  el.clearArchive.textContent="Clear all";
+ }
+}
+
 el.favorites.addEventListener("click",()=>{state.showFavorites=!state.showFavorites;renderSidebar()});
+el.clearArchive.addEventListener("click",()=>void clearLocalArchive());
 el.details.addEventListener("click",openConversationDetails);el.export.addEventListener("click",exportConversation);
 el.closeDetails.addEventListener("click",()=>el.modal.classList.remove("open"));
 el.modal.addEventListener("click",event=>{if(event.target===el.modal)el.modal.classList.remove("open")});
@@ -1429,7 +1521,6 @@ try{const savedFavorites=JSON.parse(localStorage.getItem("instagram-dm-favorites
 try{const saved=localStorage.getItem("instagram-dm-theme");if(saved==="light")document.body.dataset.theme="light"}catch(e){}
 el.theme.textContent=document.body.dataset.theme==="dark"?"☼":"☾";renderSidebar();
 updateSearchNavigation();
-void restoreSavedChats();
 void restoreSavedChats();
 </script>
 </body>
