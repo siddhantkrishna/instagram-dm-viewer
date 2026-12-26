@@ -83,7 +83,11 @@ body[data-theme="light"]{color-scheme:light;--bg:#fff;--side:#fff;--panel:#fff;-
 .voice-play-button:disabled{opacity:.6;cursor:wait}
 .voice-time{flex:0 0 auto;min-width:29px;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
 .voice-progress{position:relative;z-index:3;flex:1;min-width:35px;width:100%;height:20px;margin:0;accent-color:var(--text);cursor:pointer;pointer-events:auto;touch-action:pan-x}
-.voice-audio-source{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.voice-player{pointer-events:auto;user-select:none}
+.voice-player-status{position:static;left:auto;right:auto;top:auto;padding:3px 2px 0;font-size:10px;color:#e4ad72;white-space:normal}
+.voice-player-status.missing{color:#e4ad72}
+.voice-play-button,.voice-progress{pointer-events:auto;position:relative;z-index:5}
+.voice-progress{touch-action:pan-x}
 .voice-player-status{position:absolute;left:10px;right:10px;top:100%;padding-top:4px;font-size:10px;color:#e4ad72;white-space:normal}
 .message-media-item:has(.voice-player){padding-bottom:8px}
 .message-bubble:has(.voice-player){overflow:visible}
@@ -789,16 +793,49 @@ function formatMediaClock(seconds){
  return Math.floor(value/60)+":"+String(value%60).padStart(2,"0");
 }
 
+
+let voiceAudioContext=null;
+const voiceBufferCache=new Map();
+
+function getVoiceAudioContext(){
+ const AudioContextClass=window.AudioContext || window.webkitAudioContext;
+ if(!AudioContextClass)throw new Error("Web Audio API is not available in this browser.");
+
+ if(!voiceAudioContext || voiceAudioContext.state==="closed"){
+  voiceAudioContext=new AudioContextClass();
+ }
+
+ return voiceAudioContext;
+}
+
+async function getDecodedVoiceBuffer(url){
+ if(voiceBufferCache.has(url))return voiceBufferCache.get(url);
+
+ const promise=(async()=>{
+  const response=await fetch(url);
+  if(!response.ok)throw new Error("Could not read the local voice recording.");
+
+  const encoded=await response.arrayBuffer();
+  const context=getVoiceAudioContext();
+
+  // Chrome's AudioContext decoder successfully handles the exported Opus/Ogg
+  // recordings even when its HTMLAudioElement pipeline rejects the same blob.
+  return context.decodeAudioData(encoded.slice(0));
+ })();
+
+ voiceBufferCache.set(url,promise);
+
+ try{
+  return await promise;
+ }catch(error){
+  voiceBufferCache.delete(url);
+  throw error;
+ }
+}
+
 function createVoicePlayer(url,item,attachment){
  const player=document.createElement("div");
  player.className="voice-player";
-
- const audio=document.createElement("audio");
- audio.className="voice-audio-source";
- audio.preload="metadata";
- audio.src=url;
- audio.setAttribute("aria-label","Voice message audio");
- audio.dataset.mimeType=getMediaMimeType(attachment.uri);
 
  const play=document.createElement("button");
  play.type="button";
@@ -820,108 +857,195 @@ function createVoicePlayer(url,item,attachment){
  progress.step="1";
  progress.setAttribute("aria-label","Seek voice message");
 
- const duration=document.createElement("span");
- duration.className="voice-time";
- duration.textContent="…";
+ const durationLabel=document.createElement("span");
+ durationLabel.className="voice-time";
+ durationLabel.textContent="…";
 
  const status=document.createElement("div");
  status.className="voice-player-status";
- status.textContent="";
 
- function updateProgress(){
-  const total=audio.duration;
-  const now=Number.isFinite(audio.currentTime)?audio.currentTime:0;
-  current.textContent=formatMediaClock(now);
-  if(Number.isFinite(total) && total>0){
-   duration.textContent=formatMediaClock(total);
-   progress.value=String(Math.round((now/total)*1000));
+ let buffer=null;
+ let source=null;
+ let playing=false;
+ let offset=0;
+ let startedAt=0;
+ let animationFrame=0;
+ let loading=null;
+
+ function position(){
+  if(!buffer)return 0;
+  return playing
+   ? Math.min(buffer.duration,offset+(getVoiceAudioContext().currentTime-startedAt))
+   : Math.min(buffer.duration,offset);
+ }
+
+ function paint(){
+  const time=position();
+  current.textContent=formatMediaClock(time);
+
+  if(buffer && buffer.duration>0){
+   durationLabel.textContent=formatMediaClock(buffer.duration);
+   progress.value=String(Math.round(time/buffer.duration*1000));
+  }else{
+   progress.value="0";
   }
  }
 
- play.addEventListener("click",async event=>{
+ function stopSource(){
+  if(source){
+   const oldSource=source;
+   source=null;
+   oldSource.onended=null;
+   try{oldSource.stop()}catch(error){}
+   try{oldSource.disconnect()}catch(error){}
+  }
+ }
+
+ function stopAnimation(){
+  if(animationFrame){
+   cancelAnimationFrame(animationFrame);
+   animationFrame=0;
+  }
+ }
+
+ function animate(){
+  paint();
+
+  if(playing){
+   animationFrame=requestAnimationFrame(animate);
+  }else{
+   animationFrame=0;
+  }
+ }
+
+ function setPlayingUI(value){
+  playing=value;
+  play.textContent=value?"Ⅱ":"▶";
+  play.setAttribute("aria-label",value?"Pause voice message":"Play voice message");
+  play.title=value?"Pause voice message":"Play voice message";
+  if(value){
+   stopAnimation();
+   animationFrame=requestAnimationFrame(animate);
+  }else{
+   stopAnimation();
+   paint();
+  }
+ }
+
+ function startAt(positionSeconds){
+  const context=getVoiceAudioContext();
+
+  if(!buffer)return;
+
+  offset=Math.max(0,Math.min(positionSeconds,Math.max(0,buffer.duration-0.01)));
+  stopSource();
+
+  const node=context.createBufferSource();
+  node.buffer=buffer;
+  node.connect(context.destination);
+
+  source=node;
+  startedAt=context.currentTime;
+
+  node.onended=()=>{
+   if(source!==node)return;
+
+   source=null;
+   try{node.disconnect()}catch(error){}
+
+   if(playing){
+    offset=0;
+    setPlayingUI(false);
+   }
+  };
+
+  node.start(0,offset);
+  setPlayingUI(true);
+ }
+
+ async function togglePlayback(event){
   event.preventDefault();
   event.stopPropagation();
 
-  if(!audio.paused){
-   audio.pause();
+  if(playing){
+   offset=position();
+   stopSource();
+   setPlayingUI(false);
    return;
   }
 
-  status.textContent="";
   play.disabled=true;
+  status.textContent="";
+
+  // Resume synchronously from the user gesture before awaiting file decoding.
+  let context;
+  let resumePromise;
 
   try{
-   await audio.play();
+   context=getVoiceAudioContext();
+   resumePromise=context.resume();
+
+   if(!buffer){
+    if(!loading)loading=getDecodedVoiceBuffer(url);
+    status.textContent="Decoding voice message…";
+    buffer=await loading;
+    loading=null;
+    durationLabel.textContent=formatMediaClock(buffer.duration);
+   }
+
+   await resumePromise;
+
+   if(offset>=buffer.duration)offset=0;
+   startAt(offset);
   }catch(error){
-   console.error("Voice message playback failed:",{
+   loading=null;
+
+   console.error("Web Audio voice playback failed:",{
     uri:attachment.uri,
     error,
     inferredMimeType:getMediaMimeType(attachment.uri),
-    blobType:audio.currentSrc ? "blob URL" : "missing source",
-    elementError:audio.error?.message,
-    mediaError:audio.error?.code,
-    networkState:audio.networkState,
-    readyState:audio.readyState,
-    canPlayOgg:audio.canPlayType("audio/ogg"),
-    canPlayOpus:audio.canPlayType('audio/ogg; codecs="opus"'),
-    sourceType:audio.currentSrc
+    audioContextState:voiceAudioContext?.state,
+    filename:attachment.name
    });
 
-   const code=audio.error?.code;
-   status.textContent=code===4
-    ? "The browser does not support this audio format or the recording is damaged."
-    : code===3
-     ? "The browser could not decode this recording."
-     : "Playback failed. Check this recording in the browser console.";
+   status.textContent=error?.message || "Could not decode this voice recording.";
+   status.classList.add("missing");
   }finally{
    play.disabled=false;
   }
- });
+ }
 
- audio.addEventListener("play",()=>{
-  play.textContent="Ⅱ";
-  play.setAttribute("aria-label","Pause voice message");
-  play.title="Pause voice message";
- });
- audio.addEventListener("pause",()=>{
-  play.textContent="▶";
-  play.setAttribute("aria-label","Play voice message");
-  play.title="Play voice message";
- });
- audio.addEventListener("ended",()=>{
-  play.textContent="▶";
-  play.setAttribute("aria-label","Play voice message");
-  play.title="Play voice message";
-  audio.currentTime=0;
-  updateProgress();
- });
- audio.addEventListener("loadedmetadata",updateProgress);
- audio.addEventListener("durationchange",updateProgress);
- audio.addEventListener("timeupdate",updateProgress);
- audio.addEventListener("error",()=>{
-  const code=audio.error?.code;
-  status.textContent=code===3 || code===4
-   ? "Unsupported or damaged audio encoding."
-   : "Audio could not be loaded.";
-  console.error("Voice audio element error:",{
-   uri:attachment.uri,
-   code,
-   message:audio.error?.message,
-   source:audio.currentSrc
-  });
- });
+ play.addEventListener("click",togglePlayback);
 
  progress.addEventListener("input",event=>{
   event.stopPropagation();
-  if(Number.isFinite(audio.duration) && audio.duration>0){
-   audio.currentTime=(Number(progress.value)/1000)*audio.duration;
+
+  if(!buffer)return;
+
+  const wasPlaying=playing;
+  const next=(Number(progress.value)/1000)*buffer.duration;
+
+  offset=next;
+
+  if(wasPlaying){
+   try{startAt(next)}
+   catch(error){
+    console.error("Could not seek voice recording:",error);
+    status.textContent="Could not seek this recording.";
+   }
+  }else{
+   paint();
   }
  });
- progress.addEventListener("click",event=>event.stopPropagation());
 
- player.append(play,current,progress,duration,audio,status);
+ progress.addEventListener("click",event=>event.stopPropagation());
+ progress.addEventListener("pointerdown",event=>event.stopPropagation());
+
+ player.append(play,current,progress,durationLabel,status);
  item.append(player);
- audio.load();
+
+ // No HTMLAudioElement is created: decoding and playback use AudioBufferSourceNode.
+ paint();
 }
 
 function appendMessageMedia(bubble,message){
