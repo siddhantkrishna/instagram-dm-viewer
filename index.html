@@ -61,7 +61,17 @@ body[data-theme="light"]{color-scheme:light;--bg:#fff;--side:#fff;--panel:#fff;-
  outline:2px solid var(--accent);
  outline-offset:3px;
 }
-\n</style>
+\n
+.message-attachments{display:flex;flex-direction:column;gap:9px;margin-top:10px;min-width:min(280px,62vw);max-width:100%}
+.message-media-item{display:flex;flex-direction:column;gap:6px;max-width:100%;min-width:0}
+.message-media-label{font-size:10px;font-weight:650;color:var(--muted)}
+.message-media-item audio{display:block;width:min(300px,100%);height:42px;max-width:100%}
+.message-media-item video{display:block;width:min(360px,100%);max-height:260px;border-radius:10px;background:#000}
+.message-media-item img{display:block;width:auto;max-width:min(320px,100%);max-height:260px;object-fit:contain;border-radius:10px}
+.message-media-item a{font-size:11px;color:var(--accent)}
+.message-media-status{font-size:10px;color:var(--muted);padding:8px 10px;border-radius:9px;background:rgba(127,127,127,.12)}
+.message-media-status.missing{color:#d6a86b}
+</style>
 </head>
 <body data-theme="dark">
 <div id="app">
@@ -75,12 +85,12 @@ body[data-theme="light"]{color-scheme:light;--bg:#fff;--side:#fff;--panel:#fff;-
  <div class="sidebar-top">
   <div class="sidebar-heading"><div class="brand">Messages<small>Instagram DM archive</small></div><button class="icon-button" id="themeButton" title="Toggle light/dark mode">☼</button></div>
   <div class="sidebar-actions"><label class="upload-button" for="fileInput">+ Upload chats</label><label class="upload-button folder-button" for="folderInput">Folder</label></div>
-  <input class="hidden-input" type="file" id="fileInput" accept=".txt,.json,text/plain,application/json" multiple>
-  <input class="hidden-input" type="file" id="folderInput" accept=".txt,.json,text/plain,application/json" multiple webkitdirectory directory>
+  <input class="hidden-input" type="file" id="fileInput" accept=".txt,.json,.ogg,.mp3,.m4a,.aac,.wav,.mp4,.mov,.webm,.jpg,.jpeg,.png,.webp,.gif,text/plain,application/json,audio/*,video/*,image/*" multiple>
+  <input class="hidden-input" type="file" id="folderInput" multiple webkitdirectory directory>
   <div class="sidebar-search"><span>⌕</span><input type="search" id="chatSearch" placeholder="Search chats..." autocomplete="off"></div>
  </div>
  <div class="inbox-heading"><span>All conversations</span><button class="favorites-filter" id="favoritesFilter" type="button">☆ Starred</button><span id="sidebarCount" class="chat-count">0 chats</span></div>
- <div class="chat-list" id="chatList"><div class="empty-list">No chats loaded yet.<br>Upload TXT or JSON files or drop them here.</div></div>
+ <div class="chat-list" id="chatList"><div class="empty-list">No chats loaded yet.<br>Upload Instagram JSON/TXT files or choose the export folder to include voice notes.</div></div>
  <div class="sidebar-bottom">Files are processed locally in your browser. Nothing is uploaded to a server.</div>
 </aside>
 <main class="main">
@@ -104,10 +114,10 @@ body[data-theme="light"]{color-scheme:light;--bg:#fff;--side:#fff;--panel:#fff;-
 <div class="details-modal" id="detailsModal" role="dialog" aria-modal="true" aria-labelledby="detailsTitle">
  <div class="details-card"><div class="details-head"><h2 id="detailsTitle">Conversation details</h2><button class="details-close" id="closeDetails" aria-label="Close">×</button></div><div id="detailsBody"></div></div>
 </div>
-<div class="drop-overlay" id="dropOverlay">Drop Instagram TXT or JSON files here</div><div class="toast" id="toast"></div>
+<div class="drop-overlay" id="dropOverlay">Drop Instagram export files here</div><div class="toast" id="toast"></div>
 <script>
 "use strict";
-const state={chats:[],currentChatId:null,meSender:null,matches:[],matchIndex:-1,nextId:0,loaded:new Set(),favorites:new Set(),showFavorites:false,toastTimer:null};
+const state={chats:[],currentChatId:null,meSender:null,matches:[],matchIndex:-1,nextId:0,loaded:new Set(),favorites:new Set(),showFavorites:false,toastTimer:null,mediaFiles:new Map(),mediaUrls:new Map(),mediaLoads:new Map()};
 const searchIndexCache = new WeakMap();
 let searchDebounceTimer = null;
 
@@ -210,6 +220,7 @@ function parseChat(text){
 
 
 
+
 function parseInstagramJSON(data,fileName){
  const rawMessages=Array.isArray(data)
   ? data
@@ -233,12 +244,12 @@ function parseInstagramJSON(data,fileName){
  }
 
  const attachmentFields=[
-  ["photos","Photo"],
-  ["videos","Video"],
-  ["audio_files","Audio"],
-  ["files","File"],
-  ["gifs","GIF"],
-  ["animated_images","GIF"]
+  ["audio_files","audio","Voice message"],
+  ["videos","video","Video"],
+  ["photos","image","Photo"],
+  ["gifs","image","GIF"],
+  ["animated_images","image","GIF"],
+  ["files","file","File"]
  ];
 
  const normalized=rawMessages.map((item,order)=>{
@@ -268,23 +279,40 @@ function parseInstagramJSON(data,fileName){
    body=String(rawContent.text ?? rawContent.content ?? "");
   }
 
-  const attachmentLabels=[];
+  const attachments=[];
+  const labels=[];
 
-  for(const [field,label] of attachmentFields){
-   const value=item[field];
-   if(Array.isArray(value) && value.length){
-    attachmentLabels.push(value.length>1 ? "["+label+" × "+value.length+"]" : "["+label+"]");
-   }else if(value && typeof value==="object"){
-    attachmentLabels.push("["+label+"]");
+  for(const [field,type,label] of attachmentFields){
+   const raw=item[field];
+   if(!raw)continue;
+   const entries=Array.isArray(raw)?raw:[raw];
+
+   for(const entry of entries){
+    const uri=typeof entry==="string"
+     ? entry
+     : String(entry?.uri ?? entry?.path ?? entry?.url ?? "");
+
+    if(!uri.trim())continue;
+
+    const name=uri.split(/[\\/]/).pop() || label;
+
+    attachments.push({type,uri,name,label});
+   }
+
+   if(entries.length){
+    labels.push(
+     entries.length>1 ? "["+label+" × "+entries.length+"]" : "["+label+"]"
+    );
    }
   }
 
-  if(item.sticker)attachmentLabels.push("[Sticker]");
+  if(item.sticker){
+   attachments.push({type:"image",uri:String(item.sticker.uri || ""),name:"Sticker",label:"Sticker"});
+   labels.push("[Sticker]");
+  }
 
-  if(attachmentLabels.length){
-   body=body.trim()
-    ? body.trim()+"\n"+attachmentLabels.join(" ")
-    : attachmentLabels.join(" ");
+  if(labels.length && !body.trim()){
+   body=labels.join(" ");
   }
 
   if(!body.trim() && item.share){
@@ -303,7 +331,7 @@ function parseInstagramJSON(data,fileName){
    body="[Unsent media]";
   }
 
-  if(!body.trim()){
+  if(!body.trim() && !attachments.length){
    const type=String(item.type ?? "").trim();
    body=type ? "["+type.replace(/_/g," ")+"]" : "[Message]";
   }
@@ -329,6 +357,7 @@ function parseInstagramJSON(data,fileName){
    text:body,
    date,
    system:!sender || item.is_system===true,
+   attachments,
    _order:order
   };
  }).filter(Boolean);
@@ -385,8 +414,236 @@ function parseChatFile(text,fileName){
  return {messages:parseChat(text),senders:[],title:""};
 }
 
+
+function normalizeMediaPath(value){
+ let path=String(value || "").replace(/\\/g,"/").replace(/^\/+/,"").replace(/^\.\/+/,"");
+ try{path=decodeURIComponent(path)}catch(e){}
+ return path.toLowerCase();
+}
+
+function isChatImportFile(file){
+ return !!file && /\.(?:txt|json)$/i.test(file.name);
+}
+
+function isMediaImportFile(file){
+ return !!file && /\.(?:ogg|oga|opus|mp3|m4a|aac|wav|mp4|m4v|mov|webm|jpg|jpeg|png|webp|gif)$/i.test(file.name);
+}
+
+function isSupportedImportFile(file){
+ return isChatImportFile(file) || isMediaImportFile(file);
+}
+
+function addMediaFilePath(path,file){
+ const key=normalizeMediaPath(path);
+ if(!key)return;
+ state.mediaFiles.set(key,file);
+
+ const marker="your_instagram_activity/";
+ const markerIndex=key.indexOf(marker);
+ if(markerIndex>=0){
+  state.mediaFiles.set(key.slice(markerIndex),file);
+ }
+
+ const basename=key.split("/").pop();
+ if(basename && !state.mediaFiles.has("basename:"+basename)){
+  state.mediaFiles.set("basename:"+basename,file);
+ }
+}
+
+function indexMediaFiles(files){
+ let count=0;
+
+ for(const file of files){
+  if(!isMediaImportFile(file))continue;
+
+  addMediaFilePath(file.webkitRelativePath || file._instagramRelativePath || file.name,file);
+  addMediaFilePath(file.name,file);
+
+  count++;
+ }
+
+ return count;
+}
+
+function findMediaFile(uri){
+ const key=normalizeMediaPath(uri);
+ if(!key)return null;
+
+ const direct=state.mediaFiles.get(key);
+ if(direct)return direct;
+
+ for(const [candidate,file] of state.mediaFiles){
+  if(candidate.startsWith("basename:"))continue;
+  if(candidate.endsWith("/"+key) || key.endsWith("/"+candidate)){
+   return file;
+  }
+ }
+
+ return state.mediaFiles.get("basename:"+key.split("/").pop()) || null;
+}
+
+function saveArchivedMedia(uri,file){
+ const key=normalizeMediaPath(uri);
+ if(!key || !file)return Promise.resolve(false);
+
+ return openArchiveDB().then(db=>new Promise((resolve,reject)=>{
+  const transaction=db.transaction("media","readwrite");
+  transaction.objectStore("media").put({
+   key,
+   name:file.name || key.split("/").pop(),
+   type:file.type || "",
+   blob:file.slice(0,file.size,file.type || "application/octet-stream"),
+   savedAt:Date.now()
+  });
+
+  transaction.oncomplete=()=>resolve(true);
+  transaction.onerror=()=>reject(transaction.error || new Error("Could not save media."));
+  transaction.onabort=()=>reject(transaction.error || new Error("Media save was cancelled."));
+ }));
+}
+
+function getArchivedMedia(uri){
+ const key=normalizeMediaPath(uri);
+ if(!key)return Promise.resolve(null);
+
+ return openArchiveDB().then(db=>new Promise((resolve,reject)=>{
+  const transaction=db.transaction("media","readonly");
+  const request=transaction.objectStore("media").get(key);
+  request.onsuccess=()=>resolve(request.result?.blob || null);
+  request.onerror=()=>reject(request.error || new Error("Could not load saved media."));
+ }));
+}
+
+function getMediaURL(uri){
+ const key=normalizeMediaPath(uri);
+ if(!key)return Promise.resolve(null);
+
+ if(state.mediaUrls.has(key))return Promise.resolve(state.mediaUrls.get(key));
+ if(state.mediaLoads.has(key))return state.mediaLoads.get(key);
+
+ const promise=(async()=>{
+  let blob=findMediaFile(uri);
+
+  if(!blob){
+   try{blob=await getArchivedMedia(uri)}catch(error){console.warn("Media restore failed:",error)}
+  }
+
+  if(!blob)return null;
+
+  const url=URL.createObjectURL(blob);
+  state.mediaUrls.set(key,url);
+  return url;
+ })().finally(()=>state.mediaLoads.delete(key));
+
+ state.mediaLoads.set(key,promise);
+ return promise;
+}
+
+async function saveAvailableMediaForChats(chats){
+ let saved=0;
+ const seen=new Set();
+
+ for(const chat of chats){
+  for(const message of chat.messages || []){
+   for(const attachment of message.attachments || []){
+    if(!attachment.uri || seen.has(attachment.uri))continue;
+    seen.add(attachment.uri);
+
+    const file=findMediaFile(attachment.uri);
+    if(!file)continue;
+
+    try{
+     if(await saveArchivedMedia(attachment.uri,file))saved++;
+    }catch(error){
+     console.warn("Could not persist media:",attachment.uri,error);
+    }
+   }
+  }
+ }
+
+ return saved;
+}
+
+function appendMessageMedia(bubble,message){
+ const attachments=Array.isArray(message.attachments)?message.attachments:[];
+ if(!attachments.length)return;
+
+ const container=document.createElement("div");
+ container.className="message-attachments";
+
+ for(const attachment of attachments){
+  if(!attachment.uri)continue;
+
+  const item=document.createElement("div");
+  item.className="message-media-item";
+
+  const label=document.createElement("div");
+  label.className="message-media-label";
+  label.textContent=attachment.label || (
+   attachment.type==="audio" ? "Voice message" :
+   attachment.type==="video" ? "Video" :
+   attachment.type==="image" ? "Photo" : "Attachment"
+  );
+  item.append(label);
+
+  const status=document.createElement("div");
+  status.className="message-media-status";
+  status.textContent="Loading media…";
+  item.append(status);
+
+  const uri=attachment.uri;
+  const type=attachment.type;
+
+  getMediaURL(uri).then(url=>{
+   if(!url){
+    status.textContent="Media not imported — choose the Instagram export folder.";
+    status.classList.add("missing");
+    return;
+   }
+
+   status.remove();
+
+   if(type==="audio"){
+    const audio=document.createElement("audio");
+    audio.controls=true;
+    audio.preload="none";
+    audio.src=url;
+    audio.setAttribute("aria-label","Play voice message");
+    item.append(audio);
+   }else if(type==="video"){
+    const video=document.createElement("video");
+    video.controls=true;
+    video.preload="metadata";
+    video.playsInline=true;
+    video.src=url;
+    item.append(video);
+   }else if(type==="image"){
+    const image=document.createElement("img");
+    image.loading="lazy";
+    image.alt=attachment.label || "Instagram attachment";
+    image.src=url;
+    item.append(image);
+   }else{
+    const link=document.createElement("a");
+    link.href=url;
+    link.download=attachment.name || "instagram-attachment";
+    link.textContent="Download attachment";
+    item.append(link);
+   }
+  }).catch(error=>{
+   console.warn("Could not load message media:",error);
+   status.textContent="Could not load this media file.";
+   status.classList.add("missing");
+  });
+
+  container.append(item);
+ }
+
+ if(container.childElementCount)bubble.append(container);
+}
+
 const ARCHIVE_DB_NAME="instagram-dm-viewer-local";
-const ARCHIVE_DB_VERSION=1;
+const ARCHIVE_DB_VERSION=2;
 
 let archiveDBPromise=null;
 let archiveRestorePromise=null;
@@ -405,6 +662,9 @@ function openArchiveDB(){
 
     if(!db.objectStoreNames.contains("chats")){
      db.createObjectStore("chats",{keyPath:"importKey"});
+    }
+    if(!db.objectStoreNames.contains("media")){
+     db.createObjectStore("media",{keyPath:"key"});
     }
    };
 
@@ -453,7 +713,8 @@ function saveArchivedChat(chat){
     system:!!message.system,
     date:message.date instanceof Date && !isNaN(message.date)
      ? message.date.getTime()
-     : null
+     : null,
+    attachments:Array.isArray(message.attachments) ? message.attachments : []
    }))
   };
 
@@ -513,7 +774,8 @@ function restoreSavedChats(){
       sender:String(message.sender || ""),
       text:String(message.text ?? ""),
       system:!!message.system,
-      date
+      date,
+      attachments:Array.isArray(message.attachments) ? message.attachments : []
      };
     });
 
@@ -563,29 +825,41 @@ function restoreSavedChats(){
 function readFile(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result||""));r.onerror=()=>reject(r.error||new Error("File read failed"));r.readAsText(file,"UTF-8")})}
 
 
+
 async function loadFiles(input){
  await restoreSavedChats();
 
- const files=Array.from(input||[]).filter(
-  file=>/\.(?:txt|json)$/i.test(file.name)||file.type==="text/plain"||file.type==="application/json"
- );
+ const allFiles=Array.from(input || []);
+ const mediaFiles=allFiles.filter(isMediaImportFile);
+ const indexedMedia=indexMediaFiles(mediaFiles);
+ const files=allFiles.filter(isChatImportFile);
 
  if(!files.length){
-  toast("No TXT or JSON files found.");
+  if(indexedMedia){
+   const saved=await saveAvailableMediaForChats(state.chats);
+   if(state.currentChatId)renderMessages();
+   toast(indexedMedia+" media file(s) indexed. "+saved+" linked file(s) saved locally.");
+  }else{
+   toast("Select Instagram TXT/JSON files or their exported media folder.");
+  }
   return;
  }
 
  let added=0;
+ let updated=0;
  let skipped=0;
  let failed=0;
  let persistenceFailures=0;
 
- toast("Reading "+files.length+" file(s)...");
+ toast("Reading "+files.length+" chat file(s)...");
 
  for(const file of files){
   const key=[file.name,file.size,file.lastModified].join("::");
+  const isJSON=/\.json$/i.test(file.name);
+  const existingIndex=state.chats.findIndex(chat=>chat.importKey===key);
 
-  if(state.loaded.has(key)){
+  // Re-import JSON files so attachment references are refreshed by the media-aware parser.
+  if(state.loaded.has(key) && !isJSON){
    skipped++;
    continue;
   }
@@ -605,8 +879,10 @@ async function loadFiles(input){
     normalizeDMSearch(message.text)
    );
 
+   const existing=existingIndex>=0 ? state.chats[existingIndex] : null;
+
    const chat={
-    id:++state.nextId,
+    id:existing?.id ?? ++state.nextId,
     importKey:key,
     filename:file.name,
     name:parsed.title || cleanName(file.name),
@@ -616,17 +892,36 @@ async function loadFiles(input){
     searchCorpus:searchIndex.join("\n")
    };
 
-   // Save locally before marking the import as complete.
    try{
     await saveArchivedChat(chat);
    }catch(storageError){
-    console.error("Local save failed for "+file.name,storageError);
+    console.error("Chat save failed:",file.name,storageError);
     persistenceFailures++;
    }
 
-   state.chats.push(chat);
+   if(existingIndex>=0){
+    state.chats[existingIndex]=chat;
+    updated++;
+   }else{
+    state.chats.push(chat);
+    added++;
+   }
+
    state.loaded.add(key);
-   added++;
+
+   for(const message of messages){
+    for(const attachment of message.attachments || []){
+     const mediaFile=findMediaFile(attachment.uri);
+     if(!mediaFile)continue;
+
+     try{
+      await saveArchivedMedia(attachment.uri,mediaFile);
+     }catch(mediaError){
+      console.warn("Could not save attachment:",attachment.uri,mediaError);
+      persistenceFailures++;
+     }
+    }
+   }
   }catch(error){
    console.error("Import failed:",file.name,error);
    failed++;
@@ -635,17 +930,18 @@ async function loadFiles(input){
 
  renderSidebar();
 
- if(!state.currentChatId && added){
+ if(state.currentChatId){
+  renderMessages();
+ }else if(added || updated){
   openChat(state.chats[0].id);
  }
 
- let message=added+" chat(s) loaded.";
-
+ let message=added+" chat(s) imported.";
+ if(updated)message+=" "+updated+" JSON chat(s) updated.";
+ if(indexedMedia)message+=" "+indexedMedia+" media file(s) indexed.";
  if(skipped)message+=" "+skipped+" duplicate(s) skipped.";
  if(failed)message+=" "+failed+" file(s) failed.";
- if(persistenceFailures){
-  message+=" "+persistenceFailures+" chat(s) could not be saved locally.";
- }
+ if(persistenceFailures)message+=" "+persistenceFailures+" item(s) could not be saved locally.";
 
  toast(message);
 }
@@ -670,7 +966,7 @@ function renderSidebarRows(chats,request){
    ?"No starred conversations yet. Star a chat to keep it here."
    :state.chats.length
     ?"No conversations match your search."
-    :"No chats loaded yet. Upload TXT or JSON files or drop them here.";
+    :"No chats loaded yet. Upload Instagram JSON/TXT files or choose the export folder to include voice notes.";
   el.list.append(empty);
   return;
  }
@@ -1024,17 +1320,17 @@ function renderMessages(){
   const row=document.createElement("div");row.id="message-"+index;row.dataset.index=String(index);row.className=["message-row",system?"is-system":me?"is-me":"is-them",continued?"group-continuation":"group-start",continues?"":"group-end"].join(" ");
   if(!me&&!system)row.dataset.initials=initials(message.sender);
   if(!me&&!system&&!continued){const meta=document.createElement("div");meta.className="message-meta";meta.textContent=message.sender;row.append(meta)}
-  const bubble=document.createElement("div");bubble.className="message-bubble";bubble.innerHTML=highlighted(message.text,query);bubble.title=(message.sender||"System")+(message.date?" · "+formatDate(message.date)+" at "+formatTime(message.date):"");row.append(bubble);
+  const bubble=document.createElement("div");bubble.className="message-bubble";bubble.innerHTML=highlighted(message.text,query);bubble.title=(message.sender||"System")+(message.date?" · "+formatDate(message.date)+" at "+formatTime(message.date):"");row.append(bubble);appendMessageMedia(bubble,message);
   if(!continues&&message.date&&!system){const time=document.createElement("div");time.className="message-time";time.textContent=formatTime(message.date);row.append(time)}
   el.messages.append(row);
  });
  el.results.textContent=query&&state.matches.length?(state.matchIndex+1)+" / "+state.matches.length:"0 / 0";
 }
 
-function isSupportedChatFile(f){return !!f&&(/\.(?:txt|json)$/i.test(f.name)||f.type==="text/plain"||f.type==="application/json")}
+function isSupportedChatFile(f){return isSupportedImportFile(f)}
 function entryFiles(entry){
  return new Promise((resolve,reject)=>{
-  if(entry.isFile){entry.file(resolve,reject);return}
+  if(entry.isFile){entry.file(file=>{try{Object.defineProperty(file,"_instagramRelativePath",{value:entry.fullPath || file.name})}catch(e){}resolve(file)},reject);return}
   if(entry.isDirectory){const reader=entry.createReader(),children=[];const next=()=>reader.readEntries(batch=>{if(!batch.length){Promise.all(children.map(entryFiles)).then(a=>resolve(a.flat())).catch(reject)}else{children.push(...batch);next()}},reject);next();return}
   resolve([]);
  });
