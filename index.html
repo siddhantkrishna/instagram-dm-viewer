@@ -390,8 +390,11 @@ function parseInstagramJSON(data,fileName){
  const title=data && !Array.isArray(data) && typeof data.title==="string"
   ? data.title.trim()
   : "";
+ const fallbackTitle=participantNames.length
+  ? participantNames.join(" · ")
+  : cleanName(fileName).replace(/message_\d+$/i,"Instagram conversation");
 
- return {messages,senders,title:title || cleanName(fileName)};
+ return {messages,senders,title:title || fallbackTitle};
 }
 
 function parseChatFile(text,fileName){
@@ -875,6 +878,8 @@ function saveArchivedChat(chat){
 
   const record={
    importKey:chat.importKey,
+   groupKey:chat.groupKey || chat.importKey,
+   fileKeys:Array.isArray(chat.fileKeys) ? chat.fileKeys : [chat.importKey],
    id:chat.id,
    filename:chat.filename,
    name:chat.name,
@@ -972,6 +977,8 @@ function restoreSavedChats(){
     const chat={
      id,
      importKey:record.importKey,
+     groupKey:String(record.groupKey || record.importKey),
+     fileKeys:Array.isArray(record.fileKeys) ? record.fileKeys : [record.importKey],
      filename:String(record.filename || "conversation.txt"),
      name:String(record.name || cleanName(record.filename || "conversation.txt")),
      messages,
@@ -982,6 +989,7 @@ function restoreSavedChats(){
 
     state.nextId=Math.max(state.nextId,id);
     state.chats.push(chat);
+    for(const fileKey of chat.fileKeys)state.loaded.add(fileKey);
     state.loaded.add(record.importKey);
     restored++;
    }
@@ -1011,6 +1019,60 @@ function readFile(file){return new Promise((resolve,reject)=>{const r=new FileRe
 
 
 
+
+function jsonChunkGroupKey(file,parsed){
+ const relativePath=String(file.webkitRelativePath || file._instagramRelativePath || "")
+  .replace(/\\/g,"/");
+ const parent=relativePath.includes("/")
+  ? relativePath.split("/").slice(0,-1).join("/").toLowerCase()
+  : "";
+ const titleKey=normalizeDMSearch(parsed.title || "");
+ const participantKey=(parsed.senders || [])
+  .map(name=>normalizeDMSearch(name))
+  .filter(Boolean)
+  .sort()
+  .join("|");
+
+ return "instagram-json:"+(parent || titleKey+"|"+participantKey);
+}
+
+function messageChunkKey(message){
+ const timestamp=message.date instanceof Date && !isNaN(message.date)
+  ? String(message.date.getTime())
+  : "";
+ const sender=normalizeDMSearch(message.sender);
+ const body=normalizeDMSearch(message.text);
+ const attachments=(message.attachments || [])
+  .map(item=>normalizeMediaPath(item.uri))
+  .filter(Boolean)
+  .sort()
+  .join(",");
+ return timestamp+"|"+sender+"|"+body+"|"+attachments;
+}
+
+function mergeJsonMessageChunks(existingMessages,incomingMessages){
+ const merged=[];
+ const seen=new Set();
+
+ for(const message of [...existingMessages,...incomingMessages]){
+  const key=messageChunkKey(message);
+  if(seen.has(key))continue;
+  seen.add(key);
+  merged.push(message);
+ }
+
+ merged.sort((a,b)=>{
+  const at=a.date instanceof Date && !isNaN(a.date) ? a.date.getTime() : null;
+  const bt=b.date instanceof Date && !isNaN(b.date) ? b.date.getTime() : null;
+  if(at!==null && bt!==null)return at-bt;
+  if(at!==null)return -1;
+  if(bt!==null)return 1;
+  return 0;
+ });
+ return merged;
+}
+
+
 async function loadFiles(input){
  await restoreSavedChats();
 
@@ -1021,38 +1083,24 @@ async function loadFiles(input){
 
  if(!files.length){
   if(indexedMedia){
-   const linked=await linkJsonSidecarsToTextChats();
    const saved=await saveAvailableMediaForChats(state.chats);
    if(state.currentChatId)renderMessages();
-
-   if(saved || linked.linkedMessages){
-    toast(indexedMedia+" media file(s) found. "+saved+" linked file(s) saved locally.");
-   }else{
-    toast(indexedMedia+" media file(s) found. Import the matching Instagram message JSON file as well as the TXT transcript to link voice notes.");
-   }
+   toast(indexedMedia+" media file(s) indexed. "+saved+" linked file(s) saved locally.");
   }else{
-   toast("Select Instagram TXT/JSON files or the exported voice/media folder.");
+   toast("Select the Instagram conversation folder containing message JSON and media.");
   }
   return;
  }
 
- let added=0;
- let updated=0;
- let skipped=0;
- let failed=0;
- let persistenceFailures=0;
-
+ let added=0,updated=0,skipped=0,failed=0,persistenceFailures=0;
  toast("Reading "+files.length+" chat file(s)...");
 
  for(const file of files){
-  const key=[file.name,file.size,file.lastModified].join("::");
+  const relativePath=String(file.webkitRelativePath || file._instagramRelativePath || file.name);
+  const fileKey=[relativePath,file.size,file.lastModified].join("::");
   const isJSON=/\.json$/i.test(file.name);
-  const existingIndex=state.chats.findIndex(chat=>chat.importKey===key);
 
-  if(state.loaded.has(key) && !isJSON){
-   skipped++;
-   continue;
-  }
+  if(state.loaded.has(fileKey)){skipped++;continue;}
 
   try{
    const parsed=parseChatFile(await readFile(file),file.name);
@@ -1065,26 +1113,40 @@ async function loadFiles(input){
     }
    }
 
-   const searchIndex=messages.map(message=>
-    normalizeDMSearch(message.text)
-   );
+   const groupKey=isJSON
+    ? jsonChunkGroupKey(file,{...parsed,senders})
+    : "file:"+fileKey;
 
+   const existingIndex=state.chats.findIndex(chat=>(chat.groupKey || chat.importKey)===groupKey);
    const existing=existingIndex>=0 ? state.chats[existingIndex] : null;
+
+   const combinedMessages=isJSON && existing
+    ? mergeJsonMessageChunks(existing.messages,messages)
+    : messages;
+
+   const combinedSenders=[...(existing?.senders || [])];
+   for(const sender of senders){
+    if(sender && !combinedSenders.includes(sender))combinedSenders.push(sender);
+   }
+
+   const fileKeys=[...new Set([...(existing?.fileKeys || []),fileKey])];
+   const searchIndex=combinedMessages.map(message=>normalizeDMSearch(message.text));
 
    const chat={
     id:existing?.id ?? ++state.nextId,
-    importKey:key,
-    filename:file.name,
-    name:parsed.title || cleanName(file.name),
-    messages,
-    senders,
+    importKey:existing?.importKey || groupKey,
+    groupKey,
+    fileKeys,
+    filename:existing?.filename || file.name,
+    name:existing?.name || parsed.title || cleanName(file.name),
+    messages:combinedMessages,
+    senders:combinedSenders,
     searchIndex,
     searchCorpus:searchIndex.join("\n")
    };
 
-   try{
-    await saveArchivedChat(chat);
-   }catch(storageError){
+   try{await saveArchivedChat(chat)}
+   catch(storageError){
     console.error("Chat save failed:",file.name,storageError);
     persistenceFailures++;
    }
@@ -1097,43 +1159,33 @@ async function loadFiles(input){
     added++;
    }
 
-   state.loaded.add(key);
+   for(const key of fileKeys)state.loaded.add(key);
+   state.loaded.add(chat.importKey);
   }catch(error){
    console.error("Import failed:",file.name,error);
    failed++;
   }
  }
 
- // If both the readable TXT and message JSON are present, move attachment
- // references into the TXT conversation instead of leaving a duplicate chat.
- const linked=await linkJsonSidecarsToTextChats();
-
- // Match already-selected media by the JSON URI basenames/paths.
  let savedMedia=0;
- try{
-  savedMedia=await saveAvailableMediaForChats(state.chats);
- }catch(error){
-  console.warn("Media persistence encountered an error:",error);
+ try{savedMedia=await saveAvailableMediaForChats(state.chats)}
+ catch(error){
+  console.warn("Media persistence failed:",error);
   persistenceFailures++;
  }
 
  renderSidebar();
 
- if(state.currentChatId){
-  renderMessages();
- }else if(added || updated){
-  openChat(state.chats[0].id);
- }
+ if(state.currentChatId)renderMessages();
+ else if(added || updated)openChat(state.chats[0].id);
 
- let message=added+" chat(s) imported.";
- if(updated)message+=" "+updated+" chat(s) updated.";
- if(linked.linkedMessages)message+=" "+linked.linkedMessages+" voice/media message(s) linked to readable transcripts.";
+ let message=added+" conversation(s) imported.";
+ if(updated)message+=" "+updated+" JSON chunk(s) merged into existing conversations.";
  if(savedMedia)message+=" "+savedMedia+" media file(s) saved.";
  if(indexedMedia)message+=" "+indexedMedia+" media file(s) indexed.";
- if(skipped)message+=" "+skipped+" duplicate(s) skipped.";
+ if(skipped)message+=" "+skipped+" already imported file(s) skipped.";
  if(failed)message+=" "+failed+" file(s) failed.";
  if(persistenceFailures)message+=" "+persistenceFailures+" item(s) could not be saved locally.";
-
  toast(message);
 }
 
