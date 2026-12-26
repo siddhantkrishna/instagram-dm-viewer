@@ -569,6 +569,174 @@ async function saveAvailableMediaForChats(chats){
  return saved;
 }
 
+
+function attachmentMatches(transcriptMessages,metadataMessages){
+ const matches=[];
+ const usedTranscriptIndices=new Set();
+
+ const senderKey=value=>normalizeDMSearch(value || "");
+ const textKey=value=>normalizeDMSearch(value || "");
+
+ for(let metadataIndex=0;metadataIndex<metadataMessages.length;metadataIndex++){
+  const source=metadataMessages[metadataIndex];
+  if(!Array.isArray(source.attachments) || !source.attachments.length)continue;
+
+  const sourceSender=senderKey(source.sender);
+  const sourceText=textKey(source.text);
+  const sourceTime=source.date instanceof Date && !isNaN(source.date)
+   ? source.date.getTime()
+   : null;
+
+  const candidates=[];
+
+  for(let transcriptIndex=0;transcriptIndex<transcriptMessages.length;transcriptIndex++){
+   if(usedTranscriptIndices.has(transcriptIndex))continue;
+
+   const target=transcriptMessages[transcriptIndex];
+   const targetTime=target.date instanceof Date && !isNaN(target.date)
+    ? target.date.getTime()
+    : null;
+   const targetSender=senderKey(target.sender);
+   const targetText=textKey(target.text);
+
+   const senderMatch=!!sourceSender && sourceSender===targetSender;
+   const textMatch=!!sourceText && !!targetText &&
+    (sourceText===targetText || sourceText.includes(targetText) || targetText.includes(sourceText));
+
+   let delta=null;
+   if(sourceTime!==null && targetTime!==null){
+    delta=Math.abs(sourceTime-targetTime);
+   }
+
+   let score=Infinity;
+
+   if(delta!==null && delta<=180000){
+    // Same sender allows a small timestamp tolerance for readable TXT exports.
+    if(senderMatch){
+     score=delta/1000;
+    }else if(textMatch){
+     score=delta/1000+15;
+    }else if(delta<=2500){
+     // Some readable TXT exports replace account usernames with generic labels.
+     score=delta/1000+25;
+    }
+   }else if(textMatch && senderMatch){
+    score=100;
+   }
+
+   if(Number.isFinite(score)){
+    candidates.push({index:transcriptIndex,score,delta,senderMatch,textMatch});
+   }
+  }
+
+  candidates.sort((a,b)=>a.score-b.score);
+  if(!candidates.length)continue;
+
+  const best=candidates[0];
+  const second=candidates[1];
+
+  // If two rows are effectively indistinguishable, don't guess.
+  if(second && second.score-best.score<1 && !best.textMatch){
+   continue;
+  }
+
+  usedTranscriptIndices.add(best.index);
+  matches.push({transcriptIndex:best.index,metadataIndex});
+ }
+
+ return matches;
+}
+
+async function linkJsonSidecarsToTextChats(){
+ const sidecars=state.chats.filter(chat=>
+  /\.json$/i.test(chat.filename) &&
+  chat.messages.some(message=>Array.isArray(message.attachments)&&message.attachments.length)
+ );
+ const transcripts=state.chats.filter(chat=>/\.txt$/i.test(chat.filename));
+ let linkedMessages=0;
+ let removedSidecars=0;
+
+ for(const sidecar of sidecars){
+  let best=null;
+
+  for(const transcript of transcripts){
+   if(transcript===sidecar)continue;
+
+   const pairs=attachmentMatches(transcript.messages,sidecar.messages);
+   if(!pairs.length)continue;
+
+   if(!best || pairs.length>best.pairs.length){
+    best={transcript,pairs};
+   }else if(pairs.length===best.pairs.length){
+    // Equal-strength transcript candidates are ambiguous.
+    best=null;
+   }
+  }
+
+  if(!best)continue;
+
+  const {transcript,pairs}=best;
+  let addedForTranscript=0;
+
+  for(const pair of pairs){
+   const target=transcript.messages[pair.transcriptIndex];
+   const source=sidecar.messages[pair.metadataIndex];
+
+   if(!Array.isArray(target.attachments))target.attachments=[];
+
+   for(const attachment of source.attachments){
+    if(!attachment?.uri)continue;
+    const exists=target.attachments.some(item=>
+     normalizeMediaPath(item.uri)===normalizeMediaPath(attachment.uri)
+    );
+    if(!exists){
+     target.attachments.push({...attachment});
+     addedForTranscript++;
+    }
+   }
+  }
+
+  if(!addedForTranscript)continue;
+
+  transcript.searchIndex=null;
+  transcript.searchCorpus="";
+
+  try{
+   await saveArchivedChat(transcript);
+  }catch(error){
+   console.error("Could not save linked transcript:",error);
+  }
+
+  // Persist any already-imported voice/media files now that the transcript
+  // contains the matching JSON attachment URIs.
+  for(const pair of pairs){
+   const target=transcript.messages[pair.transcriptIndex];
+   for(const attachment of target.attachments || []){
+    const file=findMediaFile(attachment.uri);
+    if(file){
+     try{await saveArchivedMedia(attachment.uri,file)}
+     catch(error){console.warn("Could not save linked media:",error)}
+    }
+   }
+  }
+
+  state.chats=state.chats.filter(chat=>chat.id!==sidecar.id);
+  state.loaded.delete(sidecar.importKey);
+
+  try{await deleteArchivedChat(sidecar.importKey)}
+  catch(error){console.warn("Could not remove merged JSON sidecar:",error)}
+
+  if(state.currentChatId===sidecar.id){
+   state.currentChatId=transcript.id;
+  }
+
+  linkedMessages+=addedForTranscript;
+  removedSidecars++;
+ }
+
+ return {linkedMessages,removedSidecars};
+}
+
 function appendMessageMedia(bubble,message){
  const attachments=Array.isArray(message.attachments)?message.attachments:[];
  if(!attachments.length)return;
@@ -735,6 +903,17 @@ function saveArchivedChat(chat){
  }));
 }
 
+
+function deleteArchivedChat(importKey){
+ return openArchiveDB().then(db=>new Promise((resolve,reject)=>{
+  const transaction=db.transaction("chats","readwrite");
+  transaction.objectStore("chats").delete(importKey);
+  transaction.oncomplete=()=>resolve();
+  transaction.onerror=()=>reject(transaction.error || new Error("Could not remove metadata sidecar."));
+  transaction.onabort=()=>reject(transaction.error || new Error("Metadata removal was cancelled."));
+ }));
+}
+
 function getArchivedChats(){
  return openArchiveDB().then(db=>new Promise((resolve,reject)=>{
   const transaction=db.transaction("chats","readonly");
@@ -831,6 +1010,7 @@ function readFile(file){return new Promise((resolve,reject)=>{const r=new FileRe
 
 
 
+
 async function loadFiles(input){
  await restoreSavedChats();
 
@@ -841,11 +1021,17 @@ async function loadFiles(input){
 
  if(!files.length){
   if(indexedMedia){
+   const linked=await linkJsonSidecarsToTextChats();
    const saved=await saveAvailableMediaForChats(state.chats);
    if(state.currentChatId)renderMessages();
-   toast(indexedMedia+" media file(s) indexed. "+saved+" linked file(s) saved locally.");
+
+   if(saved || linked.linkedMessages){
+    toast(indexedMedia+" media file(s) found. "+saved+" linked file(s) saved locally.");
+   }else{
+    toast(indexedMedia+" media file(s) found. Import the matching Instagram message JSON file as well as the TXT transcript to link voice notes.");
+   }
   }else{
-   toast("Select Instagram TXT/JSON files or their exported media folder.");
+   toast("Select Instagram TXT/JSON files or the exported voice/media folder.");
   }
   return;
  }
@@ -863,7 +1049,6 @@ async function loadFiles(input){
   const isJSON=/\.json$/i.test(file.name);
   const existingIndex=state.chats.findIndex(chat=>chat.importKey===key);
 
-  // Re-import JSON files so attachment references are refreshed by the media-aware parser.
   if(state.loaded.has(key) && !isJSON){
    skipped++;
    continue;
@@ -913,24 +1098,23 @@ async function loadFiles(input){
    }
 
    state.loaded.add(key);
-
-   for(const message of messages){
-    for(const attachment of message.attachments || []){
-     const mediaFile=findMediaFile(attachment.uri);
-     if(!mediaFile)continue;
-
-     try{
-      await saveArchivedMedia(attachment.uri,mediaFile);
-     }catch(mediaError){
-      console.warn("Could not save attachment:",attachment.uri,mediaError);
-      persistenceFailures++;
-     }
-    }
-   }
   }catch(error){
    console.error("Import failed:",file.name,error);
    failed++;
   }
+ }
+
+ // If both the readable TXT and message JSON are present, move attachment
+ // references into the TXT conversation instead of leaving a duplicate chat.
+ const linked=await linkJsonSidecarsToTextChats();
+
+ // Match already-selected media by the JSON URI basenames/paths.
+ let savedMedia=0;
+ try{
+  savedMedia=await saveAvailableMediaForChats(state.chats);
+ }catch(error){
+  console.warn("Media persistence encountered an error:",error);
+  persistenceFailures++;
  }
 
  renderSidebar();
@@ -942,7 +1126,9 @@ async function loadFiles(input){
  }
 
  let message=added+" chat(s) imported.";
- if(updated)message+=" "+updated+" JSON chat(s) updated.";
+ if(updated)message+=" "+updated+" chat(s) updated.";
+ if(linked.linkedMessages)message+=" "+linked.linkedMessages+" voice/media message(s) linked to readable transcripts.";
+ if(savedMedia)message+=" "+savedMedia+" media file(s) saved.";
  if(indexedMedia)message+=" "+indexedMedia+" media file(s) indexed.";
  if(skipped)message+=" "+skipped+" duplicate(s) skipped.";
  if(failed)message+=" "+failed+" file(s) failed.";
